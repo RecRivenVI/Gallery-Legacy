@@ -146,6 +146,8 @@ try {
     await wait(() => !progress.paused, "resume wire operation");
     for (const [label, id] of [
       ["更新图库", "update"],
+      ["作者扫描", "authors"],
+      ["封面生成", "covers"],
       ["访问", "access"],
       ["设置", "settings"],
       ["排查", "diagnose"],
@@ -158,12 +160,18 @@ try {
           .waitFor();
         await page.mouse.move(1100, 700);
         await page.mouse.wheel(0, 700);
-        await wait(
-          async () =>
-            (await page
-              .getByRole("textbox", { name: "缓存上限", exact: true })
-              .textContent()) === "20",
-          "rendered cache capacity",
+        assert.equal(
+          await page
+            .getByRole("textbox", { name: "FFmpeg 路径", exact: true })
+            .textContent(),
+          current.ffmpegPath || "ffmpeg",
+        );
+        // The thumbnail store has automatic retention since ADR 15.
+        assert.equal(
+          await page
+            .getByRole("textbox", { name: "缓存上限", exact: true })
+            .count(),
+          0,
         );
       }
       if (id === "settings") {
@@ -222,9 +230,9 @@ try {
     scope:
       "headless browser component test with an explicit in-memory manager protocol; not a Tauri/native integration result",
     checks: [
-      "typed four-page data",
+      "typed data on all six manager pages",
       "thumbnail progress pause/resume",
-      "FFmpeg/cache-limit settings",
+      "FFmpeg setting and automatic cache retention",
       "account reset/delete in the component protocol",
     ],
     operations: [...new Set(operations)],

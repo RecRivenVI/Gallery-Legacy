@@ -13,12 +13,16 @@ import (
 	"github.com/RecRivenVI/Gallery-Legacy/internal/library"
 	"github.com/RecRivenVI/Gallery-Legacy/internal/protocol"
 	"github.com/RecRivenVI/Gallery-Legacy/internal/reading"
+	"github.com/RecRivenVI/Gallery-Legacy/internal/ugoira"
 )
 
 type File struct {
 	Path, Root, Platform, WorkID, MediaID, RelativeKey, Kind string
 	Info                                                     os.FileInfo
 	Cover                                                    bool
+	probeVersion                                             int64
+	variant                                                  int64
+	frames                                                   []ugoira.Frame
 	preview                                                  *thumbnailEntry
 }
 
@@ -60,6 +64,7 @@ func Resolve(config instance.Config, m reading.Row) (File, error) {
 		return File{}, Failure("MEDIA_NOT_FOUND", 404)
 	}
 	f := File{Platform: m["platform_id"].(string), WorkID: fmt.Sprint(m["work_id"]), MediaID: fmt.Sprint(m["media_id"]), RelativeKey: m["relative_path_key"].(string), Kind: m["filesystem_media_type"].(string)}
+	f.probeVersion, _ = m["probe_version"].(int64)
 	f.Cover = m["cover_media_id"] == m["media_id"]
 	f.Root = config.Sources[f.Platform]
 	work, err := Relative(m["work_relative_path"].(string))
@@ -85,8 +90,9 @@ func Resolve(config instance.Config, m reading.Row) (File, error) {
 }
 
 type Service struct {
-	Cache    *Cache
-	playback sync.Mutex
+	Cache       *Cache
+	playback    sync.Mutex
+	ugoiraSlots chan struct{}
 }
 
 func New(config instance.Config, resources string) (*Service, error) {
@@ -94,7 +100,7 @@ func New(config instance.Config, resources string) (*Service, error) {
 	if err != nil {
 		return nil, err
 	}
-	return &Service{Cache: cache}, nil
+	return &Service{Cache: cache, ugoiraSlots: make(chan struct{}, 4)}, nil
 }
 func (s *Service) Close() error { return s.Cache.Close() }
 func (s *Service) Thumbnail(ctx context.Context, f File) (File, string, error) {

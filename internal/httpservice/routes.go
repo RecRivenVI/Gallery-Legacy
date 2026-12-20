@@ -126,7 +126,7 @@ func (s *Server) route(w http.ResponseWriter, r *http.Request) error {
 				if err != nil || identity == nil {
 					return nil, err
 				}
-				items, err := v.Works([]int64{identity["work_id"].(int64)}, "all")
+				items, err := v.Works([]int64{identity["work_id"].(int64)})
 				if err != nil {
 					return nil, err
 				}
@@ -211,7 +211,7 @@ func (s *Server) route(w http.ResponseWriter, r *http.Request) error {
 			return s.serveMedia(w, r, f, p == "/api/v1/file-thumbnails", p == "/api/v1/file-subtitles", q.Get("lang"))
 		}
 		parts := strings.Split(strings.TrimPrefix(p, "/api/v1/"), "/")
-		if len(parts) == 2 && parts[1] != "" && (parts[0] == "media" || parts[0] == "thumbnails" || parts[0] == "subtitles") {
+		if len(parts) == 2 && parts[1] != "" && (parts[0] == "media" || parts[0] == "thumbnails" || parts[0] == "subtitles" || parts[0] == "ugoira") {
 			return s.libraryMedia(w, r, parts[0], parts[1], q)
 		}
 	}

@@ -14,7 +14,10 @@ import {
   replaceText,
   report,
 } from "./support.mjs";
-const browser = await chromium.launch({ headless: true });
+const browser = await chromium.launch({
+  headless: true,
+  channel: process.env.GALLERY_TEST_BROWSER_CHANNEL || undefined,
+});
 const context = await browser.newContext({
   viewport: { width: 1440, height: 900 },
 });

@@ -29,6 +29,7 @@ try {
       await c.addInitScript((theme) => {
         localStorage.setItem("gallery_theme", theme);
         localStorage.setItem("gallery_viewer_details", "false");
+        localStorage.setItem("gallery_manga_enabled", "1");
       }, theme);
       const p = await c.newPage();
       p.on("pageerror", (e) => errors.push(e.message));

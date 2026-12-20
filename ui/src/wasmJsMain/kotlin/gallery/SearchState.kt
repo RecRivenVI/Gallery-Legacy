@@ -64,12 +64,12 @@ class GallerySearch(private val gallery: GalleryState) {
         job?.cancel()
         job = null
         if (!composing && (force || text != gallery.route.query)) {
-            val next = gallery.route.copy(query = text, page = 1)
+            val next = gallery.route.copy(query = text, page = 1).withSearchScope(emptyList())
             if (next != gallery.route) {
                 val replace = active && pushed
                 active = true
                 pushed = true
-                gallery.navigate(next, replace = replace)
+                gallery.navigate(next, replace = replace, fromSearch = true)
             }
         }
         if (finish) {
@@ -83,12 +83,12 @@ class GallerySearch(private val gallery: GalleryState) {
         submit(force = true)
     }
 
-    fun sync(route: Route, history: Boolean = false) {
+    fun sync(route: Route, continueSearch: Boolean = false) {
         job?.cancel()
         job = null
         text = route.query
-        gallery.filters.parse(text)
-        if (history) {
+        if (!continueSearch) {
+            composing = false
             active = false
             pushed = false
         }

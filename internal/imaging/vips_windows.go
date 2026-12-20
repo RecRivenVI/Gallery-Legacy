@@ -28,6 +28,7 @@ type Preview struct {
 	Hash          []byte
 	Original      bool
 	Animated      bool
+	DetectedKind  string
 }
 
 func Load(directory string) (*Engine, error) {

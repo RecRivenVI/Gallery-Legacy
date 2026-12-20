@@ -19,6 +19,12 @@ func (s *Server) previews(ctx context.Context, value any) error {
 					return err
 				}
 				for name, v := range summary {
+					if name == "animated" && item[name] == true {
+						continue
+					}
+					if name == "durationMs" && (v == int64(0) || item[name] != nil) {
+						continue
+					}
 					item[name] = v
 				}
 			}

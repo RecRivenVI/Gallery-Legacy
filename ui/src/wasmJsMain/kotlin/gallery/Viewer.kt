@@ -51,18 +51,23 @@ fun Viewer(state: ViewerState, width: Int, modifier: Modifier = Modifier) {
         progress.animateTo(
             if (state.closing) 0f else 1f,
             if (state.gallery.reduceMotion) snap()
-            else spring(dampingRatio = 1f, stiffness = 245f, visibilityThreshold = .002f),
+            else spring(dampingRatio = 1f, stiffness = 551.25f, visibilityThreshold = .002f),
             initialVelocity = velocity[0],
         ) {
             velocity[0] = this.velocity
         }
-        if (state.closing) {
+        if (state.closing && state.gallery.viewer === state) {
             Snapshot.withMutableSnapshot { state.gallery.viewer = null }
-            writeHash(routeHash(state.gallery.route), true)
         }
     }
-    LaunchedEffect(state.reading.menu, state.gallery.panel) {
-        if (!state.reading.menu && state.gallery.panel.isEmpty()) focus.requestFocus()
+    // The native media is attached in this same composition. Acquire focus
+    // before its first frame so a direct link accepts the first Escape too.
+    DisposableEffect(state, state.reading.menu, state.gallery.panel) {
+        if (!state.reading.menu && state.gallery.panel.isEmpty()) {
+            focusViewerCanvas()
+            focus.requestFocus()
+        }
+        onDispose {}
     }
     LaunchedEffect(state.hidden) { if (state.hidden) focus.requestFocus() }
     LaunchedEffect(
@@ -74,14 +79,22 @@ fun Viewer(state: ViewerState, width: Int, modifier: Modifier = Modifier) {
         if (state.media.isNotEmpty())
             state.gallery.people.record(state.work, state.reading.progressPage)
     }
-    DisposableEffect(state) { onDispose { state.dispose() } }
+    DisposableEffect(state) {
+        val release = claimViewerGestures()
+        onDispose {
+            release()
+            state.dispose()
+        }
+    }
     val videoFullscreen by
         remember(state) {
             derivedStateOf { state.videoPlayback?.status?.fullscreen == true }
         }
+    val panelWidth = (width * .21f).coerceIn(240f, 312f).dp
     val detailWidth by
         animateDpAsState(
-            if (state.details && !state.hidden && !state.split && !phone && !videoFullscreen) 240.dp
+            if (state.details && !state.hidden && !state.split && !phone && !videoFullscreen)
+                panelWidth
             else 0.dp,
             if (state.gallery.reduceMotion) snap() else spring(dampingRatio = 1f, stiffness = 324f),
         )
@@ -130,11 +143,10 @@ fun Viewer(state: ViewerState, width: Int, modifier: Modifier = Modifier) {
                                     state.gallery.people.favorite(state.work)
                                 true
                             }
-                            Key.M -> {
-                                if (state.reading.canUsePages)
-                                    state.reading.menu = !state.reading.menu
-                                true
-                            }
+                            Key.M ->
+                                state.reading.canUsePages.also {
+                                    if (it) state.reading.menu = !state.reading.menu
+                                }
                             Key.DirectionUp,
                             Key.DirectionDown,
                             Key.Spacebar -> {
@@ -261,7 +273,7 @@ fun Viewer(state: ViewerState, width: Int, modifier: Modifier = Modifier) {
                             Modifier.width(detailWidth)
                                 .graphicsLayer {
                                     translationX =
-                                        240.dp.toPx() *
+                                        panelWidth.toPx() *
                                             (1 - ((progress.value - .15f) / .85f).coerceIn(0f, 1f))
                                 }
                                 .fillMaxHeight()
@@ -271,7 +283,7 @@ fun Viewer(state: ViewerState, width: Int, modifier: Modifier = Modifier) {
                             Box(
                                 Modifier.fillMaxHeight()
                                     .wrapContentWidth(Alignment.Start, unbounded = true)
-                                    .width(240.dp)
+                                    .width(panelWidth)
                             ) {
                                 ViewerDetails(state)
                             }

@@ -81,7 +81,8 @@ func Build(ctx context.Context, c instance.Config, id, liveFile string) (*Checkp
 	}
 	defer tx.Rollback()
 	for _, query := range []string{
-		"INSERT INTO search.work_sort SELECT * FROM live_work_sort",
+		`INSERT INTO search.work_sort SELECT s.work_id,s.platform_id,s.author_id,s.published_sort,s.title_key,s.name_key,w.image_count>0,w.video_count>0,s.has_readable
+		FROM live_work_sort s JOIN works w USING(work_id)`,
 		"INSERT INTO search.search_docs SELECT * FROM live_search_docs",
 		"INSERT INTO search.work_tags SELECT * FROM live_work_tags",
 		"INSERT INTO search.authors SELECT * FROM live_authors",
@@ -90,6 +91,7 @@ func Build(ctx context.Context, c instance.Config, id, liveFile string) (*Checkp
 		"INSERT INTO search.short_fts(rowid,terms) SELECT rowid,terms FROM live_short_fts",
 		"DROP TABLE live_work_fts; DROP TABLE live_short_fts;",
 		"DROP TABLE live_search_docs; DROP TABLE live_work_sort; DROP TABLE live_work_tags; DROP TABLE live_authors; DROP TABLE live_tags; DROP TABLE live_meta; DROP TABLE live_stats; DROP TABLE live_metadata_stats; DROP TABLE live_platform_stats; DROP TABLE live_scan_works; DROP TABLE live_scan_authors; DROP TABLE live_id_high_water; DROP INDEX IF EXISTS live_idx_relation_target_all",
+		"DROP VIEW live_media_presentation; DROP TABLE live_media_properties; DROP TABLE live_ugoira",
 	} {
 		if _, err = tx.ExecContext(ctx, query); err != nil {
 			return nil, err

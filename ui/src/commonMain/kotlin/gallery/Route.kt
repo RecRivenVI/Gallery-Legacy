@@ -7,7 +7,6 @@ val filterKeys =
         "excludeTags",
         "types",
         "ratings",
-        "ai",
         "paid",
         "from",
         "to",
@@ -65,6 +64,20 @@ data class Route(
                     if (kind == "authors") authorSorts
                     else if (kind == "files") workSorts.filterKeys { it.startsWith("name_") }
                     else workSorts
+
+    // Used for pasted links and when the caller is no longer in tab history.
+    val parent: Route?
+        get() =
+            when (kind) {
+                "author" -> Route("/@all/" + platform, pageSize = pageSize)
+                "pages" -> Route(path.substringBeforeLast('/'), pageSize = pageSize)
+                "collection" -> Route("/@my/collections", pageSize = pageSize)
+                "files" ->
+                    if (path.count { it == '/' } > 2)
+                        Route(path.substringBeforeLast('/'), pageSize = pageSize)
+                    else null
+                else -> null
+            }
 
     fun parameters() =
         linkedMapOf(

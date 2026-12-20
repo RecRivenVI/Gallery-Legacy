@@ -19,7 +19,15 @@ private class CardPartBounds(private val scope: CoroutineScope) {
     private var job: Job? = null
 
     fun position(bounds: Rect, reduced: Boolean): Rect {
-        val motion = animation ?: Animatable(bounds, Rect.VectorConverter).also { animation = it }
+        val previous = target
+        if (animation == null && (previous == null || previous == bounds || reduced)) {
+            target = bounds
+            this.reduced = reduced
+            return bounds
+        }
+        val motion =
+            animation
+                ?: Animatable(previous ?: bounds, Rect.VectorConverter).also { animation = it }
         if (bounds != target || this.reduced != reduced) {
             target = bounds
             this.reduced = reduced
@@ -59,9 +67,10 @@ internal fun CardLayout(
         val coverSize = if (list) 64.dp.roundToPx().coerceAtMost(width) else width
         val coverHeight = if (list) coverSize else (width / ratio).roundToInt()
         val textHeight = 24.dp.roundToPx()
-        val rowHeight = 100.dp.roundToPx()
+        val compact = width < 500.dp.roundToPx()
+        val rowHeight = 82.dp.roundToPx()
         val rowGap = 16.dp.roundToPx()
-        val cardGap = 5.dp.roundToPx()
+        val cardGap = 7.dp.roundToPx()
         val dateWidth = 90.dp.roundToPx()
         val countWidth = 40.dp.roundToPx()
         val available = (width - coverSize - rowGap * 4 - dateWidth - countWidth).coerceAtLeast(0)
@@ -71,7 +80,17 @@ internal fun CardLayout(
         fun bounds(x: Int, y: Int, w: Int, h: Int) =
             Rect(x.toFloat(), y.toFloat(), (x + w).toFloat(), (y + h).toFloat())
         val targets =
-            if (list)
+            if (list && compact) {
+                val start = coverSize + 12.dp.roundToPx()
+                val space = (width - start).coerceAtLeast(0)
+                listOf(
+                    bounds(0, (rowHeight - coverHeight) / 2, coverSize, coverHeight),
+                    bounds(start, textY - textHeight / 2, space, textHeight),
+                    bounds(start, textY + textHeight / 2, space, textHeight),
+                    bounds(width, textY, 0, textHeight),
+                    bounds(width, textY, 0, textHeight),
+                )
+            } else if (list)
                 listOf(
                     bounds(0, (rowHeight - coverHeight) / 2, coverSize, coverHeight),
                     bounds(coverSize + rowGap, textY, titleWidth, textHeight),

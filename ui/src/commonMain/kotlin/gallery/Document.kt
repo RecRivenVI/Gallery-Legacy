@@ -34,12 +34,12 @@ fun grouped(value: Long): String =
 
 val workSorts =
     linkedMapOf(
-        "date_desc" to "最新发布",
-        "date_asc" to "最早发布",
-        "title_asc" to "标题 A→Z",
-        "title_desc" to "标题 Z→A",
-        "name_asc" to "文件夹名 A→Z",
-        "name_desc" to "文件夹名 Z→A",
+        "date_desc" to "发布时间",
+        "date_asc" to "发布时间",
+        "title_asc" to "标题",
+        "title_desc" to "标题",
+        "name_asc" to "文件夹名",
+        "name_desc" to "文件夹名",
         "bookmarks_desc" to "收藏最多",
         "views_desc" to "浏览最多",
         "likes_desc" to "点赞最多",
@@ -61,12 +61,12 @@ val workTypeNames =
     )
 val authorSorts =
     linkedMapOf(
-        "name_asc" to "名称 A→Z",
-        "name_desc" to "名称 Z→A",
-        "latest_desc" to "最近更新",
-        "latest_asc" to "最早更新",
-        "posts_desc" to "作品最多",
-        "posts_asc" to "作品最少",
+        "name_asc" to "名称",
+        "name_desc" to "名称",
+        "latest_desc" to "更新时间",
+        "latest_asc" to "更新时间",
+        "posts_desc" to "作品数量",
+        "posts_asc" to "作品数量",
     )
 
 fun changedFields(a: JsonElement?, b: JsonElement?): Int {

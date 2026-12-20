@@ -3,7 +3,10 @@ import assert from "node:assert/strict";
 import fs from "node:fs";
 import path from "node:path";
 import { url, output, driver, tap, ready, wait, report } from "./support.mjs";
-const browser = await chromium.launch({ headless: true });
+const browser = await chromium.launch({
+  headless: true,
+  channel: process.env.GALLERY_TEST_BROWSER_CHANNEL || undefined,
+});
 const errors = [],
   external = [],
   checks = [],
@@ -48,10 +51,10 @@ try {
           hasTouch: device !== "desktop",
           isMobile: device === "mobile",
         });
-        await context.addInitScript(
-          (theme) => localStorage.setItem("gallery_theme", theme),
-          theme,
-        );
+        await context.addInitScript((theme) => {
+          localStorage.setItem("gallery_theme", theme);
+          localStorage.setItem("gallery_manga_enabled", "1");
+        }, theme);
         await context.route("**/*", (route) => {
           const request = route.request(),
             target = new URL(request.url());
@@ -230,7 +233,10 @@ try {
     await shot(page, "web-video-light-desktop");
     await page.keyboard.press("Escape");
     await wait(() => !page.url().includes("&view="), "video close");
-    assert.equal(await page.locator("video").count(), 0);
+    await wait(
+      async () => (await page.locator("video").count()) === 0,
+      "video released after exit animation",
+    );
   });
   await check("invalid URL and API failure", async () => {
     await page.goto(url + "/#/@all/pixiv?sort=invalid");

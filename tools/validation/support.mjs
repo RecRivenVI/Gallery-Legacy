@@ -75,12 +75,22 @@ if (nativePage) {
 
 export async function tap(locator, y = null) {
   await wait(() => locator.first().isEnabled(), "control enabled");
+  // Canvas semantics can already have nonzero size while a toolbar is
+  // entering from outside the viewport. Wait for an actual pointer target.
+  const viewport = locator.page().viewportSize();
   let box;
   await wait(async () => {
     if (!(await locator.first().count())) return false;
     box = await locator.first().boundingBox();
-    return box && box.width > 0 && box.height > 0;
-  }, "control laid out");
+    if (!box || box.width <= 0 || box.height <= 0) return false;
+    const x = box.x + box.width / 2;
+    const targetY = box.y + (y ?? box.height / 2);
+    return (
+      x >= 0 &&
+      targetY >= 0 &&
+      (!viewport || (x < viewport.width && targetY < viewport.height))
+    );
+  }, "control on screen");
   assert(
     box && box.width > 0 && box.height > 0,
     "The control must be laid out",
@@ -120,8 +130,13 @@ export async function tapPanelControl(locator) {
       await tap(locator.first());
       return;
     }
-    await page.mouse.move(viewport.width - 80, viewport.height - 180);
-    await page.mouse.wheel(0, 360);
+    // Scroll in the same column as the control, including centered account dialogs.
+    const x = box ? box.x + box.width / 2 : viewport.width / 2;
+    await page.mouse.move(
+      Math.max(5, Math.min(viewport.width - 5, x)),
+      viewport.height / 2,
+    );
+    await page.mouse.wheel(0, box && box.y < 0 ? -360 : 360);
     await page.waitForTimeout(100);
   }
   throw Error("Panel control did not scroll into view");

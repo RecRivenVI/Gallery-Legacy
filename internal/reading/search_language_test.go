@@ -39,7 +39,7 @@ func searchFixture(t *testing.T) (*reading.Reader, *personal.Store) {
 	defer writer.Close()
 	inputs := []struct{ platform, author, name, raw string }{
 		{"pixiv", "700", "one", `{"id":"90001","title":"雨 风景","caption":"hiddenbody <b>秘密</b>","date":"2026-01-01T00:00:00Z","user":{"id":"700","name":"画家"},"tags":["风景","AI","a,b"],"x_restrict":1,"type":"manga","series":{"id":"42","title":"故事"},"total_bookmarks":40}`},
-		{"pixiv", "700", "two", `{"id":"90002","title":"初音 未来","date":"2026-01-02T00:00:00Z","user":{"id":"700","name":"画家"},"tags":["风景"],"x_restrict":2,"type":"manga","series":{"id":"42","title":"故事"},"total_bookmarks":100}`},
+		{"pixiv", "700", "two", `{"id":"90002","title":"初音 未来","date":"2026-01-02T00:00:00Z","user":{"id":"700","name":"画家"},"tags":["风景"],"x_restrict":2,"type":"manga","series":{"id":"42","title":"故事"},"total_bookmarks":100,"illust_ai_type":2}`},
 		{"pixivFANBOX", "fan", "post", `{"id":"11","title":"雨 风景","user":{"userId":"700","creatorId":"fan","name":"画家支援","profileLinks":["https://example.test/artist"]}}`},
 		{"X", "x", "雨 风景", `{"tweet_id":"22","content":"雨 风景","user":{"id":"800","name":"推主","nick":"artist","url":"https://example.test/artist"}}`},
 	}
@@ -110,6 +110,31 @@ func TestVisibleSearchFieldsSyntaxFiltersAndCrossPlatform(t *testing.T) {
 	sorted := page(t, r, ctx, "platform=pixiv&sort=bookmarks_desc")["items"].([]reading.Row)
 	if sorted[0]["title"] != "初音 未来" {
 		t.Fatalf("metric sort %v", sorted[0]["title"])
+	}
+}
+
+func TestPixivAIFilter(t *testing.T) {
+	r, _ := searchFixture(t)
+	for _, c := range []struct {
+		query string
+		works int64
+	}{
+		{"platform=pixiv&ai=0", 1},
+		{"platform=pixiv&ai=1", 1},
+		{"platform=pixiv&ai=all", 2},
+		{"platform=pixivFANBOX&ai=1", 1},
+		{"q=雨&platforms=pixiv,pixivFANBOX&ai=0", 2},
+		{"q=雨&platforms=pixiv,pixivFANBOX&ai=1", 1},
+	} {
+		t.Run(c.query, func(t *testing.T) {
+			if total := page(t, r, context.Background(), c.query)["total"]; total != c.works {
+				t.Fatalf("wanted %d got %v", c.works, total)
+			}
+		})
+	}
+	matching := page(t, r, context.Background(), "platform=pixiv&ai=1")["items"].([]reading.Row)
+	if matching[0]["title"] != "初音 未来" {
+		t.Fatalf("wrong work for AI-only filter: %v", matching[0]["title"])
 	}
 }
 

@@ -268,34 +268,48 @@ func ReadListedSource(root, path string, limit, size, mtime int64) ([]byte, os.F
 		return nil
 	})
 }
-func readSource(root, path string, limit int64, listed func(os.FileInfo) error) ([]byte, os.FileInfo, error) {
+
+// OpenSource verifies the opened handle belongs to the read-only source path.
+func OpenSource(root, path string) (*os.File, error) {
 	if !Inside(root, path) {
-		return nil, nil, errors.New("SOURCE_ESCAPE")
+		return nil, errors.New("SOURCE_ESCAPE")
 	}
 	p, e := windows.UTF16PtrFromString(path)
 	if e != nil {
-		return nil, nil, e
+		return nil, e
 	}
 	h, e := windows.CreateFile(p, windows.GENERIC_READ, windows.FILE_SHARE_READ|windows.FILE_SHARE_WRITE|windows.FILE_SHARE_DELETE, nil, windows.OPEN_EXISTING, windows.FILE_FLAG_OPEN_REPARSE_POINT|windows.FILE_FLAG_SEQUENTIAL_SCAN, 0)
 	if e != nil {
-		return nil, nil, e
+		return nil, e
 	}
 	f := os.NewFile(uintptr(h), path)
-	defer f.Close()
+	fail := func(err error) (*os.File, error) {
+		f.Close()
+		return nil, err
+	}
 	var info windows.ByHandleFileInformation
 	if e = windows.GetFileInformationByHandle(h, &info); e != nil {
-		return nil, nil, e
+		return fail(e)
 	}
 	if info.FileAttributes&windows.FILE_ATTRIBUTE_REPARSE_POINT != 0 {
-		return nil, nil, errors.New("PATH_REPARSE")
+		return fail(errors.New("PATH_REPARSE"))
 	}
 	final, e := finalHandlePath(h)
 	if e != nil {
+		return fail(e)
+	}
+	if !Inside(root, final) || !strings.EqualFold(filepath.Clean(path), filepath.Clean(final)) {
+		return fail(errors.New("SOURCE_HANDLE_ESCAPE"))
+	}
+	return f, nil
+}
+
+func readSource(root, path string, limit int64, listed func(os.FileInfo) error) ([]byte, os.FileInfo, error) {
+	f, e := OpenSource(root, path)
+	if e != nil {
 		return nil, nil, e
 	}
-	if !Inside(root, final) {
-		return nil, nil, errors.New("SOURCE_HANDLE_ESCAPE")
-	}
+	defer f.Close()
 	before, e := f.Stat()
 	if e != nil {
 		return nil, nil, e

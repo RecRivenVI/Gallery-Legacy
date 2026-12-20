@@ -167,6 +167,9 @@ func (c *Cache) finishBackground() {
 
 func (c *Cache) SetScanning(scanning bool) {
 	c.mu.Lock()
+	if c.scanning && !scanning {
+		c.scanSequence++
+	}
 	c.scanning = scanning
 	if scanning {
 		c.backgroundPaused = true

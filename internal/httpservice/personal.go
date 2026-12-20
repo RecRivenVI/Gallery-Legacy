@@ -206,7 +206,7 @@ func (s *Server) personalRoute(w http.ResponseWriter, r *http.Request) (bool, er
 		}
 		identity := value.(reading.Row)
 		updated, revision, err := s.read(r.Context(), func(v *reading.View) (any, error) {
-			items, err := v.Works([]int64{identity["work_id"].(int64)}, "all")
+			items, err := v.Works([]int64{identity["work_id"].(int64)})
 			if err != nil {
 				return nil, err
 			}

@@ -29,20 +29,41 @@ class ViewerReading(private val viewer: ViewerState) {
         get() = if (options.mode == "double") spread.last() else viewer.page
 
     val canUsePages
-        get() = viewer.media.all { it.type == "image" && !it.animated }
+        get() =
+            viewer.gallery.mangaEnabled && viewer.media.all { it.type == "image" && !it.animated }
 
-    fun changedWork(work: WorkSummaryWire) {
+    internal fun configureMode(work: WorkSummaryWire) {
         val saved = work.personal
         options =
-            if (saved != null && saved.readingMode.isNotEmpty())
+            if (!viewer.gallery.mangaEnabled) ReadingOptions()
+            else if (saved != null && saved.readingMode.isNotEmpty())
                 ReadingOptions(saved.readingMode, saved.rtl, saved.coverAlone)
             else if (viewer.gallery.people.account == null && guestModes.containsKey(work.stableId))
                 guestModes.getValue(work.stableId)
             else defaultReading(work, browserWidth(), browserHeight(), viewer.gallery.mangaDefault)
         if (!canUsePages) options = options.copy(mode = "single")
+        menu = false
         episodePrompt = null
         episodes = EpisodeNavigationWire()
         scrollTarget = viewer.page
+        episodeJob?.cancel()
+        if (viewer.gallery.mangaEnabled && work.id.isNotEmpty() && work.stableId.startsWith("/p/"))
+            episodeJob =
+                viewer.gallery.scope.launch {
+                    try {
+                        episodes =
+                            readApi<EpisodeNavigationWire>("episodes", mapOf("work" to work.id))
+                    } catch (e: CancellationException) {
+                        throw e
+                    } catch (e: Exception) {
+                        viewer.message = humanError(e.message.orEmpty())
+                    }
+                }
+    }
+
+    fun changedWork(work: WorkSummaryWire) {
+        configureMode(work)
+        val saved = work.personal
         val savedPage = (saved?.page ?: 0) - 1
         resumePage =
             if (
@@ -58,19 +79,6 @@ class ViewerReading(private val viewer: ViewerState) {
                 delay(4000)
                 resumePage = -1
             }
-        episodeJob?.cancel()
-        if (work.id.isNotEmpty() && work.stableId.startsWith("/p/"))
-            episodeJob =
-                viewer.gallery.scope.launch {
-                    try {
-                        episodes =
-                            readApi<EpisodeNavigationWire>("episodes", mapOf("work" to work.id))
-                    } catch (e: CancellationException) {
-                        throw e
-                    } catch (e: Exception) {
-                        viewer.message = humanError(e.message.orEmpty())
-                    }
-                }
     }
 
     fun change(value: ReadingOptions) {
@@ -94,6 +102,7 @@ class ViewerReading(private val viewer: ViewerState) {
 
     // Returns a logical page delta, or consumes the flip to show/open a chapter.
     fun step(delta: Int): Int? {
+        if (!viewer.gallery.mangaEnabled) return delta
         val index = spreads.indexOfFirst { viewer.page in it }
         val atEdge =
             if (options.mode == "double")

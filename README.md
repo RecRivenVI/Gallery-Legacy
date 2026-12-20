@@ -1,6 +1,6 @@
 # Gallery
 
-将固定九平台的本地作品只读整理成画廊，浏览、搜索并阅读图片、动图和视频。业务由 Go 实现，桌面管理器采用 Tauri，两端界面采用 Kotlin Compose/WasmJS，维持既有设计，不使用 Miuix。
+将固定九平台的本地作品只读整理成画廊，浏览、搜索并阅读图片、动图和视频。业务由 Go 实现，桌面管理器采用 Tauri，两端界面采用 Kotlin Compose/WasmJS，共享 Miuix 主题与通用控件。作品网格、检索和阅读交互见[浏览设计](documents/design/adr-24-gallery_frontend.md)。
 
 ## 支持的平台
 

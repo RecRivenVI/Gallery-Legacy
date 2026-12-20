@@ -24,6 +24,7 @@
   "mediaFilters": [
     "all",
     "image",
+    "animation",
     "video"
   ],
   "runtimeStates": [

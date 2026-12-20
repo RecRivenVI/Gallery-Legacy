@@ -49,7 +49,7 @@ external fun observeVideo(
     """(box,volume,muted,rate,loop)=>{
  const v=box.firstChild;
  if(v.volume!==volume)v.volume=volume;
- const effectiveMute=muted||box.gallerySilentVideo===true;
+ const effectiveMute=muted||volume===0||box.gallerySilentVideo===true;
  if(v.muted!==effectiveMute)v.muted=effectiveMute;
  if(v.defaultPlaybackRate!==rate)v.defaultPlaybackRate=rate;
  if(v.playbackRate!==rate)v.playbackRate=rate;

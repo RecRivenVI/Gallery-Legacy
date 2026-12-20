@@ -107,7 +107,7 @@ func fileDTO(root, relative, name string, st os.FileInfo) (reading.Row, error) {
 	}
 	q := "?root=" + protocol.FormComponent(root) + "&path=" + protocol.FormComponent(relative)
 	thumbnail := "/api/v1/file-thumbnails" + q + "&v=" + imaging.Key("file:"+root, relative, st.Size(), st.ModTime().UnixNano())
-	return reading.Row{"name": name, "relativePath": relative, "type": library.MediaKind(filepath.Ext(name)), "size": st.Size(), "url": "/api/v1/file-media" + q, "thumbnailUrl": thumbnail}, nil
+	return reading.Row{"name": name, "relativePath": relative, "type": library.PresentationKind(filepath.Ext(name)), "size": st.Size(), "url": "/api/v1/file-media" + q, "thumbnailUrl": thumbnail}, nil
 }
 func (b *Browser) Media(root, path string) (media.File, error) {
 	l, err := b.Resolve(root, path)
@@ -128,7 +128,7 @@ type Options struct {
 }
 
 func (o Options) valid(maxSize int, safe bool) bool {
-	return !math.IsInf(o.Page, 0) && !math.IsNaN(o.Page) && math.Trunc(o.Page) == o.Page && o.Page >= 1 && (!safe || o.Page <= 9007199254740991) && o.Size >= 1 && o.Size <= maxSize && slices.Contains([]string{"all", "image", "video"}, o.Filter) && slices.Contains([]string{"asc", "desc"}, o.Order)
+	return !math.IsInf(o.Page, 0) && !math.IsNaN(o.Page) && math.Trunc(o.Page) == o.Page && o.Page >= 1 && (!safe || o.Page <= 9007199254740991) && o.Size >= 1 && o.Size <= maxSize && slices.Contains([]string{"all", "image", "animation", "video"}, o.Filter) && slices.Contains([]string{"asc", "desc"}, o.Order)
 }
 func hidden(name string) bool {
 	return strings.HasPrefix(name, ".") || name == "$RECYCLE.BIN" || name == "System Volume Information"

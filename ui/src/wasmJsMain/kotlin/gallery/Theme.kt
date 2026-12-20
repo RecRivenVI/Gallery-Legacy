@@ -3,6 +3,8 @@ package gallery
 import androidx.compose.runtime.*
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.text.font.FontFamily
+import top.yukonga.miuix.kmp.theme.darkColorScheme
+import top.yukonga.miuix.kmp.theme.lightColorScheme
 
 data class Palette(
     val bg: Color,
@@ -33,44 +35,48 @@ data class Palette(
         get() = fg.copy(alpha = if (dark) .12f else .09f)
 
     val selected
-        get() = fg.copy(alpha = if (dark) .13f else .08f)
+        get() = info.copy(alpha = if (dark) .17f else .095f)
 
     val tag
         get() = fg.copy(alpha = if (dark) .1f else .065f)
 }
 
+// Keep content on a quiet surface and apply the same action colors to the
+// web gallery and the manager. Dark photos need a darker surround than forms.
+internal val NightScheme = darkColorScheme(primary = Color(0xff3278ee))
+internal val DayScheme = lightColorScheme(primary = Color(0xff2167df))
 val Dark =
     Palette(
-        Color(0xff111213),
-        Color(0xff18181a),
-        Color(0xffededed),
-        Color(0xffcfcfcf),
-        Color(0xffa3a3a3),
-        Color(0xff8a8a8a),
-        Color(0xff1c1c1e),
-        Color.White,
-        Color(0xff111111),
-        Color(0xff3ccf7e),
-        Color(0xffe8b04b),
-        Color(0xffff7a70),
-        Color(0xff7ab8ff),
+        Color(0xff111215),
+        Color(0xff1c1d21),
+        NightScheme.onSurface,
+        Color(0xffd7dae1),
+        Color(0xffb1b7c1),
+        Color(0xff989eab),
+        Color(0xff25272c),
+        NightScheme.primary,
+        NightScheme.onPrimary,
+        Color(0xff50d397),
+        Color(0xffffbf61),
+        Color(0xffff8585),
+        Color(0xff80b2ff),
         true,
     )
 val Light =
     Palette(
-        Color(0xfff2f2f0),
-        Color(0xfffafaf8),
-        Color(0xff161616),
-        Color(0xff333333),
-        Color(0xff555555),
-        Color(0xff6b6b6b),
-        Color.White,
-        Color(0xff111111),
-        Color.White,
-        Color(0xff1b7a43),
+        DayScheme.background,
+        Color(0xfff6f7fa),
+        Color(0xff171a22),
+        Color(0xff363d4b),
+        Color(0xff535d70),
+        Color(0xff667084),
+        Color(0xfff1f3f6),
+        DayScheme.primary,
+        DayScheme.onPrimary,
+        Color(0xff137752),
         Color(0xff8f6200),
         Color(0xffc4362c),
-        Color(0xff1f66c2),
+        DayScheme.primary,
         false,
     )
 val LocalPalette = staticCompositionLocalOf { Dark }
@@ -79,14 +85,14 @@ val LocalKeyboard = staticCompositionLocalOf { false }
 val LocalReducedMotion = staticCompositionLocalOf { false }
 
 object Metrics {
-    const val sidebar = 240
-    const val collapsed = 50
-    const val header = 50
-    const val toolbar = 42
+    const val sidebar = 212
+    const val collapsed = 64
+    const val header = 64
+    const val toolbar = 44
     const val control = 34
-    const val radius = 7
-    const val cardRadius = 6
-    const val panelRadius = 12
+    const val radius = 11
+    const val cardRadius = 12
+    const val panelRadius = 16
     const val gap = 8
     const val padding = 16
     const val blur = 24
@@ -101,7 +107,7 @@ object Metrics {
     const val pageArrival = 24
     const val pageStaggerMs = 12
     const val pageStaggerMaxMs = 200
-    val cardWidths = listOf(0, 140, 180, 220, 280, 360)
+    val cardWidths = listOf(0, 140, 180, 210, 280, 360)
     val touchWidths = listOf(0, 110, 145, 180, 250, 360)
     val sizes = listOf("列表", "小", "较小", "中", "大", "特大")
     val ratios =

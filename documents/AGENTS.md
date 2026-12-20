@@ -1,6 +1,6 @@
 # 项目规范
 
-补充根目录[仓库规范](../AGENTS.md)，不修改根规范。字体分发以 [adr-11](design/adr-11-bundled_misans.md) 为准。当前范围见[项目定位](project/overview-gallery.md)，验证边界见[进度](project/status-repository_standard.md)。
+这里记录 Gallery-Legacy 的产品边界。字体分发以 [adr-11](design/adr-11-bundled_misans.md) 为准。当前范围见[项目定位](project/overview-gallery.md)，验证边界见[进度](project/status-repository_standard.md)。
 
 ## 项目信息
 
@@ -9,7 +9,7 @@
 | 产品 | 画廊（Gallery），固定九平台的本地只读画廊 |
 | 核心路径 | 管理器更新图库 → 浏览/搜索作品或作者 → 阅读图片、动图或视频 |
 | 技术栈 | Go 业务后端；Tauri/Rust 桌面宿主；Kotlin Compose/WasmJS 两端 UI |
-| 设计 | 按 adr-14 前端冻结已解除；本轮仅做必要界面修改；MiSans、Fluent System Icons；不引入 Miuix 依赖 |
+| 设计 | 前端冻结已解除。按 [adr-24](design/adr-24-gallery_frontend.md) 逐步采用 Miuix，继续使用本地 MiSans 和 Fluent System Icons |
 | 验收目标 | Windows x64、WebView2、支持 WasmGC 的现代浏览器；其他系统未验收 |
 | 主语言/首页 | 简体中文 |
 | 上游 | 独立项目；独立 Gallery 仓库不是本项目上游 |
@@ -18,7 +18,7 @@
 
 - 配置与 DDL 定义在 `api/`；既有实例和 Venera 标识不改。
 - 构建、本机工具路径和合法资源位置：被忽略的 `tools/build/paths.local.json`；示例同目录。产物/实例在仓外 Artifacts，缓存可放仓外 Scratches。
-- Node 仅用于开发工具，无生产 Node 依赖；版本、布局与构建遵循根规范的 Go/CMP/Tauri 附则。
+- Node 仅用于开发工具，无生产 Node 依赖。版本以各端的构建配置和锁文件为准，构建步骤见[开发工作流](development/workflow-development.md)。
 
 ## 补充约束
 
@@ -31,7 +31,7 @@
 - **X-07** 自动扫描和功能验证只用 SSD 合成数据，不在 G: 测试。允许只读生产配置提取九平台根目录及 adr-14 指定的便携配置项。按 [adr-15](design/adr-15-file_table_and_thumbnails.md) 允许核对真实数据的键名、数值 ID、日期及结构，禁止输出真实自然语言、真实文件名或凭据；旧记录导入演练只报告聚合。不得自动扫描真实图库，不使用 Computer-Use，不操作生产，不迁历史 Runtime。
 - **X-08** Go 会话由管理器拥有。隐藏不结束任务，真正退出协作取消并等待服务/扫描结束，不用按名称杀进程或身份回退。
 - **X-09** CJK、字体、浏览器媒体和原生互操作不得通过残留旧 UI/旧后端回退实现。可复用测试定义在 `validations/`，运行数据和截图在仓外。
-- **X-10** 产品运行时清理自身缓存、临时文件、轮转日志及旧版本直接删除；Agent 开发清理仍送回收站。本次阶段一允许按用户批准的保留白名单和准确对象清单整理、归位及回收本项目仓外历史资料；排除其他项目、生产与真实图库，后续清理须另获授权。
+- **X-10** 产品运行时清理自身缓存、临时文件、轮转日志及旧版本直接删除；Agent 开发清理仍送回收站。清理仓外历史资料须另获授权，排除其他项目、生产与真实图库。
 
 ## 格式与验证
 

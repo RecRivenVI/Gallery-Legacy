@@ -12,6 +12,7 @@ import {
 } from "./support.mjs";
 const b = await chromium.launch({ headless: true });
 const c = await b.newContext({ viewport: { width: 1440, height: 900 } });
+await c.addInitScript(() => localStorage.setItem("gallery_manga_enabled", "1"));
 const p = await c.newPage();
 const checks = [],
   errors = [];
@@ -26,14 +27,24 @@ const api = async (endpoint, input) => {
   return value.data;
 };
 const a = (
-  await api("accounts", { name: "动作验收", preferences: { theme: "dark" } })
+  await api("accounts", {
+    name: "动作验收 " + Date.now(),
+    preferences: { theme: "dark" },
+  })
 ).account;
 const book = (await api("works?platform=pixiv&sort=name_asc")).items.find(
   (w) => w.counts.media === 48,
 );
 const state = () => api("summary?path=" + encodeURIComponent(book.stableId));
-const click = (name) =>
-  tap(p.getByRole("button", { name, exact: true }).first());
+const click = async (name) => {
+  const button = p.getByRole("button", { name, exact: true }).first();
+  // The controls slide in from outside the viewport. Wait for a clickable center.
+  await wait(async () => {
+    const box = await button.boundingBox();
+    return box && box.y >= 0 && box.y + box.height <= p.viewportSize().height;
+  }, "visible control " + name);
+  await tap(button);
+};
 async function shot(name) {
   await p.waitForLoadState("networkidle");
   await p.waitForTimeout(500);

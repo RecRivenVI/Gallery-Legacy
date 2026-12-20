@@ -20,6 +20,10 @@ npm run build -- -Output <新的仓外目录>
 npm start -- -Product <构建目录>/Gallery -Config <显式实例配置>
 ```
 
+## 生产更新
+
+用户明确要求更新生产实例时，即授权关闭该实例并投放已验收的候选。核对实例、进程和候选身份，等待管理器与 Go 会话退出。保留现有实例绑定及可回退的旧程序，涉及数据库结构升级时同时保留升级前的数据库副本。核对投放结果后，在汇报中给出生产 `Gallery.exe` 的绝对路径，由用户启动。
+
 ## 单元与静态验证
 
 ```powershell
@@ -68,6 +72,8 @@ node tools/go/run.mjs run ./tools/demo -root <新的仓外合成根> -port <独�
 npm run test:native
 npm run test:browser
 npm run test:interactions
+node tools/validation/navigation.mjs
+node tools/validation/pagination_search.mjs
 node tools/validation/compatibility.mjs
 node tools/validation/scan_tasks.mjs
 node tools/validation/scan_streaming.mjs
@@ -77,6 +83,8 @@ node tools/validation/viewer_interrupt.mjs
 node tools/validation/thumbnails.mjs
 node tools/validation/manager_preview.mjs
 ```
+
+网页端的 `navigation.mjs` 用合成实例验证返回、延迟响应、标签切换、直达链接和滚动锚点。`browser.mjs`、`navigation.mjs`、`interactions.mjs` 和 `pagination_search.mjs` 支持 `GALLERY_TEST_BROWSER_CHANNEL=chromium` 选择 Playwright 的完整 Chromium。记录实际渲染器信息，软件渲染与硬件渲染的帧时间分别报告。性能测量单独运行。
 
 第二阶段的搜索、个人数据、作者关联与漫画阅读另按[个人阅读场景](../../validations/scene-personal_reading/validation.md)执行；约 39 万语料的查询测量按[搜索性能场景](../../validations/perf-search/validation.md)，不得与其他测试并行。
 
@@ -90,4 +98,4 @@ npm run format
 cargo fmt --manifest-path src-tauri/Cargo.toml
 ```
 
-不修改冻结设计原文、根 AGENTS.md 或第三方许可正文。无提交/推送授权时只保留工作区变更。
+不修改冻结设计原文或第三方许可正文。无提交/推送授权时只保留工作区变更。

@@ -171,7 +171,7 @@ func TestWeiboTitleRepairOnlyReadsDiagnosedWork(t *testing.T) {
 func TestLiveFourUpgradesWithoutChangingCatalogFacts(t *testing.T) {
 	w := testWriter(t)
 	ctx := context.Background()
-	if _, err := w.DB.Exec("DROP TABLE work_details; DROP TABLE author_keys; UPDATE live_meta SET schema_version=4"); err != nil {
+	if _, err := w.DB.Exec(dropMediaPresentation + "DROP TABLE work_details; DROP TABLE author_keys; UPDATE live_meta SET schema_version=4"); err != nil {
 		t.Fatal(err)
 	}
 	changed, err := UpgradeLive(ctx, w.DB, nil)
@@ -197,7 +197,7 @@ func TestInventoryUpgradeRetiresDeclaredMediaWithoutRemovingFiles(t *testing.T) 
 	if _, err := w.Batch(ctx, []PreparedWork{p}); err != nil {
 		t.Fatal(err)
 	}
-	_, err := w.DB.Exec(`INSERT INTO media_declarations(work_id,ordinal,declared_name,match_state) SELECT work_id,0,'missing.png','unmatched' FROM works;
+	_, err := w.DB.Exec(dropMediaPresentation + `INSERT INTO media_declarations(work_id,ordinal,declared_name,match_state) SELECT work_id,0,'missing.png','unmatched' FROM works;
 UPDATE media SET metadata_name='declared.png',declared_size=999,duration_ms=999;
 DROP TABLE live_scan_files; UPDATE live_meta SET schema_version=5;`)
 	if err != nil {
@@ -214,3 +214,6 @@ DROP TABLE live_scan_files; UPDATE live_meta SET schema_version=5;`)
 		t.Fatal("upgrade confused declared and physical media", declarations, files, retired)
 	}
 }
+
+const dropMediaPresentation = `DROP VIEW live_media_presentation; DROP TABLE live_media_properties;
+	DROP TABLE live_ugoira; DROP INDEX live_idx_sort_media_animation; ALTER TABLE live_work_sort DROP COLUMN has_animation;`

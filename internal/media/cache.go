@@ -10,6 +10,7 @@ import (
 	"strings"
 	"sync"
 
+	"github.com/RecRivenVI/Gallery-Legacy/internal/catalog"
 	"github.com/RecRivenVI/Gallery-Legacy/internal/imaging"
 	"github.com/RecRivenVI/Gallery-Legacy/internal/instance"
 	"github.com/RecRivenVI/Gallery-Legacy/internal/library"
@@ -33,6 +34,8 @@ type job struct {
 	waiters                 int
 	running                 bool
 	backgroundLease         bool
+	probeOnly               bool
+	cachedEntry             thumbnailEntry
 }
 type Cache struct {
 	root, temp, ffmpeg         string
@@ -51,6 +54,8 @@ type Cache struct {
 	backgroundPaused, scanning bool
 	refreshing                 bool
 	backgroundActive           int
+	findings                   chan catalog.MediaFinding
+	scanSequence               uint64
 }
 
 func NewCache(config instance.Config, resources string) (*Cache, error) {
@@ -72,6 +77,9 @@ func NewCache(config instance.Config, resources string) (*Cache, error) {
 	}
 	ctx, cancel := context.WithCancel(context.Background())
 	c := &Cache{root: root, temp: config.TempRoot, ffmpeg: config.FFmpegPath, ctx: ctx, cancel: cancel, index: index, pending: map[string]*job{}, disks: map[string]int{}, writes: make(chan thumbnailWrite, 8)}
+	if config.LiveUpdates {
+		c.findings = make(chan catalog.MediaFinding, 256)
+	}
 	c.ready = sync.NewCond(&c.mu)
 	engine := sync.OnceValues(func() (*imaging.Engine, error) { return imaging.Load(filepath.Join(resources, "libvips")) })
 	c.render = func(ctx context.Context, f File, target, tier string) (imaging.Preview, error) {
@@ -96,7 +104,7 @@ func PreviewKey(f File, tier string) (string, error) {
 	if !library.Inside(f.Root, f.Path) {
 		return "", fmt.Errorf("RUNTIME_THUMBNAIL_SOURCE_OUTSIDE_ROOT")
 	}
-	return imaging.Key(f.Platform, relative, f.Info.Size(), f.Info.ModTime().UnixNano()), nil
+	return imaging.VariantKey(f.Platform, relative, f.Info.Size(), f.Info.ModTime().UnixNano(), f.variant), nil
 }
 
 func (c *Cache) Thumbnail(ctx context.Context, f File) (File, string, error) {
@@ -141,6 +149,7 @@ func (c *Cache) request(ctx context.Context, f File, key, tier string, priority 
 			return zero, "", thumbnailDBError{err}
 		}
 		if entry.Data != nil {
+			c.queueCachedProbe(f, key, entry)
 			c.mu.Unlock()
 			return entry, "hit", nil
 		}
@@ -225,6 +234,9 @@ func (c *Cache) release(j *job) {
 func (c *Cache) next() *job {
 	best := -1
 	for i, j := range c.queue {
+		if j.probeOnly && (c.scanning || c.refreshing) {
+			continue
+		}
 		if j.priority == Background && (c.backgroundPaused || c.scanning || c.refreshing) {
 			continue
 		}
@@ -238,7 +250,7 @@ func (c *Cache) next() *job {
 	j := c.queue[best]
 	c.queue = append(c.queue[:best], c.queue[best+1:]...)
 	j.running = true
-	j.backgroundLease = j.priority == Background
+	j.backgroundLease = j.priority == Background || j.probeOnly
 	if j.backgroundLease {
 		c.backgroundActive++
 	}
@@ -262,6 +274,11 @@ func (c *Cache) work() {
 		}
 		render := c.render
 		c.mu.Unlock()
+		if j.probeOnly {
+			c.readCachedFinding(j)
+			c.finishJob(j, thumbnailEntry{}, nil)
+			continue
+		}
 		result, err := render(c.ctx, j.file, j.target, j.tier)
 		entry := thumbnailEntry{DurationMs: result.DurationMs, Width: result.Width, Height: result.Height, Hash: result.Hash, Animated: result.Animated, Short: targetShort(j.tier)}
 		if err == nil {
@@ -278,17 +295,24 @@ func (c *Cache) work() {
 				slog.Warn("缩略图缓存清理失败", "error", evictErr)
 			}
 		}
-		c.mu.Lock()
-		j.entry, j.err = entry, err
-		delete(c.pending, j.key)
-		c.disks[j.disk]--
-		if j.backgroundLease {
-			c.backgroundActive--
+		if err == nil {
+			c.offerFinding(j.file, result.DetectedKind, result.DurationMs)
 		}
-		close(j.done)
-		c.ready.Broadcast()
-		c.mu.Unlock()
+		c.finishJob(j, entry, err)
 	}
+}
+
+func (c *Cache) finishJob(j *job, entry thumbnailEntry, err error) {
+	c.mu.Lock()
+	defer c.mu.Unlock()
+	j.entry, j.err = entry, err
+	delete(c.pending, j.key)
+	c.disks[j.disk]--
+	if j.backgroundLease {
+		c.backgroundActive--
+	}
+	close(j.done)
+	c.ready.Broadcast()
 }
 func (c *Cache) Close() error {
 	c.mu.Lock()

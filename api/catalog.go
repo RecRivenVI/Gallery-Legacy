@@ -3,6 +3,7 @@ package api
 import (
 	_ "embed"
 	"encoding/json"
+	"strconv"
 	"strings"
 )
 
@@ -56,6 +57,13 @@ var EnrichmentSQL string
 
 //go:embed inventory.sql
 var InventorySQL string
+
+//go:embed media-presentation.sql
+var mediaPresentationSQL string
+
+const MediaProbeVersion = 1
+
+var MediaPresentationSQL = strings.ReplaceAll(mediaPresentationSQL, "__probe_version__", strconv.Itoa(MediaProbeVersion))
 
 //go:embed metadata-refresh.sql
 var MetadataRefreshSQL string

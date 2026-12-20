@@ -185,10 +185,15 @@ func legacyMedia(media []reading.Row, name string, visible bool) []reading.Row {
 			continue
 		}
 		kind := "img"
-		if m["type"] == "video" {
+		fallback, _ := m["fallbackUrl"].(string)
+		if m["type"] == "video" || fallback != "" {
 			kind = "vid"
 		}
-		items = append(items, reading.Row{"name": m[name], "kind": kind})
+		filename := m[name]
+		if oldPath, ok := m["fallbackRelativePath"].(string); ok && oldPath != "" {
+			filename = oldPath
+		}
+		items = append(items, reading.Row{"name": filename, "kind": kind})
 	}
 	return items
 }

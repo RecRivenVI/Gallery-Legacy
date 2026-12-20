@@ -66,6 +66,7 @@ func seed(ctx context.Context, root string) error {
 		relative := fmt.Sprintf("printf('author-%%06d\\work-%%06d',((n-1)%%%d)+1,n)", authors)
 		title := `printf('合成 sample %s %06d',CASE n%4 WHEN 0 THEN 'rain 风景' WHEN 1 THEN 'city 城市' WHEN 2 THEN 'manga 漫画' ELSE 'scene 山水' END,n)`
 		video := "0"
+		animation := "(n%20=1)"
 		if p.ID == "微博" {
 			video = "(n%20=0)"
 		}
@@ -77,7 +78,8 @@ func seed(ctx context.Context, root string) error {
 		if err = copyRows(ctx, tx, "works", count, overrides); err != nil {
 			return err
 		}
-		overrides = map[string]string{"media_id": workID, "work_id": workID, "filesystem_media_type": "CASE WHEN " + video + " THEN 'video' ELSE 'image' END"}
+		filename := "CASE WHEN " + video + " THEN '1.webm' WHEN " + animation + " THEN '1.gif' ELSE '1.png' END"
+		overrides = map[string]string{"media_id": workID, "work_id": workID, "filesystem_media_type": "CASE WHEN " + video + " THEN 'video' ELSE 'image' END", "filesystem_file_name": filename, "relative_path": filename, "relative_path_key": filename}
 		if err = copyRows(ctx, tx, "media", count, overrides); err != nil {
 			return err
 		}
@@ -94,7 +96,7 @@ func seed(ctx context.Context, root string) error {
 		`INSERT INTO work_text(work_id,source_format,source_text,plain_text) SELECT work_id,'plain','仅正文 hiddenbody secret','仅正文 hiddenbody secret' FROM works`,
 		`INSERT INTO work_metrics(work_id,likes,views,bookmarks) SELECT work_id,work_id%1024,work_id*100,work_id%700 FROM works`,
 		`INSERT INTO work_details SELECT work_id,CASE WHEN work_id%4=2 THEN 'manga' ELSE 'illust' END,CASE WHEN platform_id='pixiv' THEN work_id%3 ELSE NULL END,'',json_object('workType',CASE WHEN work_id%4=2 THEN 'manga' ELSE 'illust' END,'rating',CASE WHEN platform_id='pixiv' THEN work_id%3 ELSE NULL END,'tools',json('[]')) FROM works`,
-		`INSERT INTO live_work_sort SELECT work_id,platform_id,author_id,sort_at_ms,lower(title),lower(relative_path),image_count>0,video_count>0,1 FROM works`,
+		`INSERT INTO live_work_sort SELECT w.work_id,platform_id,author_id,sort_at_ms,lower(title),lower(w.relative_path),p.display_kind='image',p.display_kind='video',1,p.display_kind='animation' FROM works w JOIN live_media_presentation p USING(work_id)`,
 		`INSERT INTO live_search_docs SELECT w.work_id,w.platform_id,lower(w.title||' '||w.source_work_id),a.display_name||' '||a.handle||' '||a.source_author_id,'synthetic 标签'||(w.work_id%64),'仅正文 hiddenbody secret' FROM works w JOIN authors a USING(author_id)`,
 		`INSERT INTO live_work_fts(rowid,title,author,tags,body) SELECT work_id,title,'',tags,body FROM live_search_docs`,
 		`INSERT INTO live_work_tags SELECT work_id,tag_id FROM work_tags`,

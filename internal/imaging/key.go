@@ -14,3 +14,10 @@ func Key(platform, relative string, size, mtime int64) string {
 	h := sha256.Sum256(data)
 	return hex.EncodeToString(h[:])
 }
+
+func VariantKey(platform, relative string, size, mtime, variant int64) string {
+	if variant != 0 {
+		relative += "\x00" + strconv.FormatInt(variant, 10)
+	}
+	return Key(platform, relative, size, mtime)
+}

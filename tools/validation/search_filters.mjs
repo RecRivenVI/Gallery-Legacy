@@ -114,8 +114,7 @@ try {
       await shot(p, `search-filters-${theme}-${device}`);
       const tag = p
         .getByRole("dialog", { name: "筛选", exact: true })
-        .getByRole("button", { name: /a,b/ })
-        .first();
+        .getByRole("button", { name: "包含 a,b", exact: true });
       await tap(tag);
       await wait(
         () => decodeURIComponent(p.url()).includes('["a,b"]'),
@@ -124,8 +123,7 @@ try {
       await tap(
         p
           .getByRole("dialog", { name: "筛选", exact: true })
-          .getByRole("button", { name: /a,b/ })
-          .first(),
+          .getByRole("button", { name: "排除 a,b", exact: true }),
       );
       await wait(() => p.url().includes("excludeTags"), "excluded tag");
       await p.keyboard.press("Escape");

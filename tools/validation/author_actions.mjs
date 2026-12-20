@@ -19,6 +19,8 @@ p.on("pageerror", (e) => errors.push(e.message));
 const api = async (endpoint) =>
   (await (await c.request.get(url + "/api/v1/" + endpoint)).json()).data;
 const author = (await api("authors?platform=pixivFANBOX")).items[0];
+const target = (await api("authors?platform=X")).items[0];
+assert(target?.name);
 try {
   await p.goto(url + "/#" + author.stableId);
   await ready(p);
@@ -30,7 +32,7 @@ try {
   await tap(p.getByRole("button", { name: "＋ 关联其他作者", exact: true }));
   await replaceText(
     p.getByRole("textbox", { name: "搜索名称、账号", exact: true }),
-    "Synthetic X",
+    target.name,
   );
   await wait(
     () => p.getByRole("button", { name: /^X ·/ }).count(),
@@ -50,7 +52,7 @@ try {
     path: path.join(output, "author-manual-link-dark-desktop.png"),
   });
   await tap(
-    p.getByRole("button", { name: "取消关联 Synthetic X", exact: true }),
+    p.getByRole("button", { name: "取消关联 X · " + target.name, exact: true }),
   );
   await wait(
     async () =>

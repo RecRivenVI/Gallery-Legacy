@@ -18,6 +18,9 @@ func measure(ctx context.Context, file string) (map[string]any, error) {
 	defer reader.Close()
 	cases := []struct{ Name, Query string }{
 		{"browse", "platform=pixiv&pageSize=48"},
+		{"image_filter", "platform=微博&mediaType=image&pageSize=48"},
+		{"animation_filter", "platform=微博&mediaType=animation&pageSize=48"},
+		{"video_filter", "platform=微博&mediaType=video&pageSize=48"},
 		{"common_cjk_short", "platform=微博&q=风景&pageSize=48"},
 		{"single_cjk", "platform=微博&q=漫&pageSize=48"},
 		{"latin_word", "platform=微博&q=rain&pageSize=48"},

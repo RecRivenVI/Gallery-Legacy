@@ -13,6 +13,7 @@ JSON 返回 protocolVersion、generationId，工作库增加 revision；成功�
 | GET /api/v1/works/:id                                                                          | 完整作品、自然顺序页与 description；g 不匹配为 GENERATION_CHANGED，缺失为 WORK_NOT_FOUND                     |
 | GET /api/v1/resolve、chapters                                                                  | path 为稳定 /p 身份；作者／作品解析及章节自然顺序；不以整数 ID 替代永久身份                                  |
 | GET、HEAD /api/v1/media/:id、thumbnails/:id、subtitles/:id                                     | g／k／p 身份校验；跨版本通过稳定物理路径恢复后仍校验 k；工作库每次校验媒体身份                               |
+| GET、HEAD /api/v1/ugoira/:id                                                               | 同媒体身份校验；无 frame 时返回毫秒延时数组 delays；frame 为零起算的帧号，count 可取 1–8 |
 | GET /api/v1/file-roots、files、file-search                                                     | 独立 /f 根与目录、文件名自然排序、分页、过滤、取消和部分目录不可读反馈                                       |
 | GET、HEAD /api/v1/file-media、file-thumbnails、file-subtitles                                  | root／path 被限定到已配置根；不接受任意绝对路径或链接越界                                                    |
 | POST /api/v1/short-links、/api/shorten                                                         | JSON 不超过 4096 字节，校验目标存在；稳定目标 SHA256 前 32 位为 code，写入实例；旧接口没有 v1 envelope       |
@@ -38,6 +39,9 @@ JSON 返回 protocolVersion、generationId，工作库增加 revision；成功�
 ## 媒体与文件
 
 - 原图、字幕与封面均支持单段 bytes= 起止／后缀 Range；多段、非法、越界为 INVALID_RANGE／416。返回 Accept-Ranges、Content-Length、Content-Range；HEAD 不发送正文。零字节非 Range 响应长度为零。
+- 媒体的 type 是 image、animation 或 video，format 标记物理格式。作品的 mediaType 筛选按包含关系匹配。counts 中的 images、animations、videos 是展示数量，卡片封面和灯箱默认项与筛选无关。
+- Ugoira 的 format 为 zip。url 使用 ugoira=archive 下载 ZIP，ugoiraUrl 提供时间表和按帧读取，fallbackUrl 和 fallbackRelativePath 保留原有 WebM 地址和媒体定位。帧号越界返回 INVALID_INPUT，实际 ZIP 变化或读取失败沿用媒体错误响应。
+- Ugoira 请求指定 count 时响应为连续帧。每帧由 4 字节大端长度和原始图像数据构成。响应在 ZIP 末尾或 32 MiB 预算处结束。
 - 源文件只读，校验路径、重解析点和物理身份。缩略图响应提供 `thumbnailUrl`，按 `purpose=display|strip` 取多用途图或底栏图。命中状态见 `X-Gallery-Thumbnail`，实际封面使用封面库；阅读器主图使用原始媒体地址。FFmpeg 从视频取帧并返回实际时长。
 - `GET /api/v1/media/:id` 可带 `playback=compatible`，复用原媒体身份校验。仅对 Pixiv WebM 视频生成可在浏览器播放的 H.264 MP4，原媒体地址仍返回原文件。使用配置的 FFmpeg，每实例同时处理一段，原片和响应各限 16 MiB，原片时长限 30 秒，转码限 25 秒，兼容响应禁止缓存。超限返回 `VIDEO_COMPAT_LIMIT`，忙时返回 `VIDEO_COMPAT_BUSY`，缺少编码器返回 `VIDEO_COMPAT_TOOL_UNAVAILABLE`。
 - 已确认没有音轨的兼容视频响应包含 `X-Gallery-Video-Silent: true`。画廊可静音启动这种播放源，浏览器音量偏好不受影响。

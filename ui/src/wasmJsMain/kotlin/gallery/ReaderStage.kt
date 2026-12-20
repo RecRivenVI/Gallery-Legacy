@@ -284,7 +284,7 @@ private fun ContinuousPages(
             }
             .pointerInput(state, "continuous-pinch") {
                 awaitEachGesture {
-                    awaitFirstDown(requireUnconsumed = false)
+                    awaitWebPress(requireUnconsumed = false)
                     do {
                         val event = awaitPointerEvent()
                         if (event.changes.count { it.pressed } > 1) {

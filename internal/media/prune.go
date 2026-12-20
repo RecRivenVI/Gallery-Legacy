@@ -38,8 +38,13 @@ func (i *thumbnailIndex) prune(ctx context.Context, config instance.Config, appl
 		_, e := conn.ExecContext(context.WithoutCancel(ctx), "DETACH DATABASE source_catalog")
 		err = errors.Join(err, e)
 	}()
-	const absent = "t.media<>'' AND NOT EXISTS(SELECT 1 FROM source_catalog.media m JOIN source_catalog.works w USING(work_id) WHERE m.media_id=CAST(t.media AS INTEGER) AND w.platform_id=t.platform AND m.filesystem_size=t.source_size AND m.filesystem_mtime_ns=t.mtime)"
-	const noLongerCover = "t.media<>'' AND EXISTS(SELECT 1 FROM source_catalog.media m JOIN source_catalog.works w USING(work_id) WHERE m.media_id=CAST(t.media AS INTEGER) AND w.platform_id=t.platform AND m.filesystem_size=t.source_size AND m.filesystem_mtime_ns=t.mtime AND w.cover_media_id IS NOT m.media_id)"
+	const candidate = `SELECT 1 FROM source_catalog.media m JOIN source_catalog.works w USING(work_id)
+		JOIN source_catalog.live_media_presentation p ON p.media_id=m.media_id
+		WHERE m.media_id=CAST(t.media AS INTEGER) AND w.platform_id=t.platform
+		AND ((m.filesystem_size=t.source_size AND m.filesystem_mtime_ns=t.mtime)
+		     OR (p.zip_relative IS NOT NULL AND p.zip_size=t.source_size AND p.zip_mtime=t.mtime))`
+	const absent = "t.media<>'' AND NOT EXISTS(" + candidate + ")"
+	const noLongerCover = "t.media<>'' AND EXISTS(" + candidate + " AND w.cover_media_id IS NOT m.media_id)"
 	if apply {
 		// A former cover remains usable in the rolling cache. Commit the
 		// new copy before retiring the permanent one.

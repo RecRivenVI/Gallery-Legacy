@@ -85,7 +85,7 @@ func UpgradeLive(ctx context.Context, db *sql.DB, sources map[string]string) (bo
 	if version == def.LiveSchemaVersion {
 		return false, nil
 	}
-	if version != 1 && version != 2 && version != 3 && version != 4 && version != 5 {
+	if version < 1 || version > 6 {
 		return false, fmt.Errorf("LIVE_SCHEMA_UNSUPPORTED")
 	}
 	tx, err := db.BeginTx(ctx, nil)
@@ -112,11 +112,23 @@ func UpgradeLive(ctx context.Context, db *sql.DB, sources map[string]string) (bo
 			return false, fmt.Errorf("upgrade live profile projections: %w", err)
 		}
 	}
-	if _, err = tx.ExecContext(ctx, api.EnrichmentSQL); err != nil {
-		return false, fmt.Errorf("upgrade live enrichment: %w", err)
+	if version < 6 {
+		if _, err = tx.ExecContext(ctx, api.EnrichmentSQL); err != nil {
+			return false, fmt.Errorf("upgrade live enrichment: %w", err)
+		}
 	}
 	if _, err = tx.ExecContext(ctx, api.InventorySQL); err != nil {
 		return false, fmt.Errorf("upgrade file inventory: %w", err)
+	}
+	if _, err = tx.ExecContext(ctx, api.MediaPresentationSQL); err != nil {
+		return false, fmt.Errorf("upgrade media presentation: %w", err)
+	}
+	if _, err = tx.ExecContext(ctx, `UPDATE live_work_sort AS s SET
+		has_animation=1,
+		has_image=EXISTS (SELECT 1 FROM media m WHERE m.work_id=s.work_id
+			AND m.filesystem_media_type='image' AND lower(m.filesystem_file_name) NOT LIKE '%.gif')
+		WHERE s.work_id IN (SELECT work_id FROM media WHERE lower(filesystem_file_name) LIKE '%.gif')`); err != nil {
+		return false, fmt.Errorf("seed animation filters: %w", err)
 	}
 	if _, err = tx.ExecContext(ctx, "UPDATE live_meta SET schema_version=? WHERE singleton=1", def.LiveSchemaVersion); err != nil {
 		return false, err

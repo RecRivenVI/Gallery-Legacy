@@ -152,10 +152,12 @@ class ModelTest {
     fun legacyMediaSelectionMatchesForFirstOpenAndExistingViewer() {
         val work =
             json.decodeFromString<WorkSummaryWire>(
-                """{"media":[{"relativePath":"cover.jpg","defaultVisible":false},{"relativePath":"1.png"},{"relativePath":"nested/2.png"}]}"""
+                """{"media":[{"relativePath":"cover.jpg","defaultVisible":false},{"relativePath":"1.png"},{"relativePath":"nested/2.png"},{"relativePath":"motion.zip","fallbackRelativePath":"motion.webm"}]}"""
             )
         val parameters = mapOf("media" to "nested\\2.png", "index" to "0")
         assertEquals(1, requestedMediaPage(work, parameters))
         assertEquals(0, requestedMediaPage(work, mapOf("index" to "0")))
+        assertEquals(2, requestedMediaPage(work, mapOf("media" to "motion.webm", "index" to "0")))
+        assertEquals(2, requestedMediaPage(work, mapOf("media" to "motion.zip")))
     }
 }

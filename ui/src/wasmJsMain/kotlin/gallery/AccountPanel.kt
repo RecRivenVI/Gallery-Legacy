@@ -15,10 +15,18 @@ fun AccountPanel(state: GalleryState) {
     var selected by remember { mutableStateOf("") }
     var name by remember { mutableStateOf("") }
     var password by remember { mutableStateOf("") }
+    fun selectLogin(id: String = "") {
+        selected = id
+        password = ""
+        people.error = ""
+    }
     when (people.profilePage) {
         "new" -> {
             Row(verticalAlignment = Alignment.CenterVertically) {
-                IconAction("left", "返回登录") { people.profilePage = "list" }
+                IconAction("left", "返回登录") {
+                    selectLogin()
+                    people.profilePage = "list"
+                }
                 Label("新建账号", size = 16, bold = true)
             }
             Field(name, { name = it }, "名称", Modifier.fillMaxWidth())
@@ -93,60 +101,130 @@ fun AccountPanel(state: GalleryState) {
             }
         }
         else -> {
-            Label(if (current == null) "登录" else "账号", size = 16, bold = true)
-            people.accounts
-                .reversed()
-                .sortedByDescending { it.id == current?.id }
-                .forEach { account ->
-                    Row(
-                        Modifier.fillMaxWidth(),
-                        verticalAlignment = Alignment.CenterVertically,
-                        horizontalArrangement = Arrangement.spacedBy(8.dp),
-                    ) {
-                        AccountAvatar(account.name, account.avatar, 20)
-                        Action(
-                            account.name + if (account.id == current?.id) " ✓" else "",
-                            modifier = Modifier.weight(1f),
-                            enabled = !people.busy,
-                        ) {
-                            password = ""
-                            if (account.hasPassword) selected = account.id
-                            else people.login(account.id, "")
-                        }
-                    }
-                    if (selected == account.id) {
-                        Field(
-                            password,
-                            { password = it },
-                            "密码",
-                            Modifier.fillMaxWidth(),
-                            password = true,
-                            onEnter = { people.login(account.id, password) },
-                        )
-                        Action("登录", primary = true, enabled = !people.busy) {
-                            people.login(account.id, password)
-                        }
-                    }
-                }
-            Rule()
-            Action("新建账号", enabled = !people.busy) {
-                name = ""
-                password = ""
-                people.profilePage = "new"
-            }
             if (current != null) {
-                Action("账号设置") {
-                    people.draftName = current.name
-                    people.draftAvatar = current.avatar
-                    people.draftPassword = ""
-                    people.confirming = ""
-                    people.profilePage = "settings"
+                Row(
+                    Modifier.fillMaxWidth(),
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.spacedBy(10.dp),
+                ) {
+                    AccountAvatar(current.name, current.avatar, 42)
+                    Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(4.dp)) {
+                        Label(current.name, size = 16, bold = true, maxLines = 2)
+                        Label("当前账号", color = p.muted, size = 12)
+                    }
+                    Action("账号设置") {
+                        selectLogin()
+                        people.draftName = current.name
+                        people.draftAvatar = current.avatar
+                        people.draftPassword = ""
+                        people.confirming = ""
+                        people.profilePage = "settings"
+                    }
                 }
-                Action("退出登录", enabled = !people.busy) { people.logout() }
+            }
+            Row(
+                Modifier.fillMaxWidth(),
+                horizontalArrangement = Arrangement.spacedBy(8.dp),
+                verticalAlignment = Alignment.CenterVertically,
+            ) {
+                Action(
+                    "新建账号",
+                    enabled = !people.busy,
+                    primary = current == null && people.accounts.isEmpty(),
+                ) {
+                    name = ""
+                    selectLogin()
+                    people.profilePage = "new"
+                }
+                Spacer(Modifier.weight(1f))
+                if (current != null) Action("退出登录", enabled = !people.busy) { people.logout() }
+            }
+            val otherAccounts =
+                remember(people.accounts, current?.id) {
+                    people.accounts.asReversed().filter { it.id != current?.id }
+                }
+            if (otherAccounts.isNotEmpty()) {
+                Rule()
+                Label(
+                    if (current == null) "选择账号" else "切换账号",
+                    color = p.muted,
+                    size = 12,
+                    bold = true,
+                )
+                var match by remember { mutableStateOf("") }
+                if (otherAccounts.size > 6)
+                    Field(
+                        match,
+                        {
+                            match = it
+                            selectLogin()
+                        },
+                        "查找账号",
+                        Modifier.fillMaxWidth(),
+                    )
+                val choices = otherAccounts.filter {
+                    it.name.contains(match.trim(), ignoreCase = true)
+                }
+                if (choices.isEmpty()) Label("没有匹配的账号", color = p.muted)
+                choices.forEach { account ->
+                    key(account.id) {
+                        Row(
+                            Modifier.fillMaxWidth(),
+                            verticalAlignment = Alignment.CenterVertically,
+                            horizontalArrangement = Arrangement.spacedBy(6.dp),
+                        ) {
+                            AccountAvatar(account.name, account.avatar, 28)
+                            Action(
+                                account.name,
+                                modifier = Modifier.weight(1f),
+                                enabled = !people.busy,
+                            ) {
+                                selectLogin(
+                                    if (account.hasPassword && selected != account.id) account.id
+                                    else ""
+                                )
+                                if (!account.hasPassword) people.login(account.id, "")
+                            }
+                        }
+                        if (selected == account.id) {
+                            Field(
+                                password,
+                                {
+                                    password = it
+                                    people.error = ""
+                                },
+                                "密码",
+                                Modifier.fillMaxWidth(),
+                                password = true,
+                                autoFocus = true,
+                                enabled = !people.busy,
+                                onEnter = {
+                                    if (!people.busy && password.isNotEmpty())
+                                        people.login(account.id, password)
+                                },
+                            )
+                            Row(
+                                Modifier.fillMaxWidth(),
+                                verticalAlignment = Alignment.CenterVertically,
+                                horizontalArrangement = Arrangement.spacedBy(10.dp),
+                            ) {
+                                Action(
+                                    "登录",
+                                    primary = true,
+                                    enabled = !people.busy && password.isNotEmpty(),
+                                ) {
+                                    people.login(account.id, password)
+                                }
+                                if (people.error.isNotEmpty())
+                                    Label(people.error, Modifier.weight(1f), color = p.error)
+                            }
+                        }
+                    }
+                }
             }
         }
     }
-    if (people.error.isNotEmpty()) Label(people.error, color = p.error)
+    if (selected.isEmpty() && people.error.isNotEmpty()) Label(people.error, color = p.error)
 }
 
 @Composable

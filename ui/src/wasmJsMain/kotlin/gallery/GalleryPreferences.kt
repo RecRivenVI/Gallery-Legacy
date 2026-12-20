@@ -130,7 +130,7 @@ suspend fun GalleryState.restoreBackground() {
             val work = resolveWork(target)
             val media =
                 visibleMedia(work).find {
-                    it.relativePath == preference?.media.orEmpty()
+                    it.matchesMediaPath(preference?.media.orEmpty())
                 }
             if (media != null && backgroundWork == target) background = media.thumbnailUrl
         } catch (e: CancellationException) {

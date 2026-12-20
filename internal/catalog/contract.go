@@ -155,6 +155,7 @@ func verifyLiveObjects(ctx context.Context, db *sql.Tx, legacy bool) error {
 	profiles := []string{"live_scan_work_profiles"}
 	enrichment := []string{"work_details", "author_keys"}
 	inventory := []string{"live_scan_files"}
+	presentation := []string{"live_media_properties", "live_ugoira", "live_media_presentation"}
 	var version int
 	if err := db.QueryRowContext(ctx, "SELECT schema_version FROM live_meta WHERE singleton=1").Scan(&version); err != nil {
 		return fmt.Errorf("catalog_live_contract_mismatch: %w", err)
@@ -175,6 +176,9 @@ func verifyLiveObjects(ctx context.Context, db *sql.Tx, legacy bool) error {
 	if !legacy && version >= 6 {
 		required = append(required, inventory...)
 	}
+	if !legacy && version >= 7 {
+		required = append(required, presentation...)
+	}
 	for _, name := range required {
 		var n int
 		if err := db.QueryRowContext(ctx, "SELECT count(*) FROM sqlite_master WHERE type IN ('table','view') AND name=?", name).Scan(&n); err != nil {
@@ -188,6 +192,7 @@ func verifyLiveObjects(ctx context.Context, db *sql.Tx, legacy bool) error {
 	allowed = append(allowed, profiles...)
 	allowed = append(allowed, enrichment...)
 	allowed = append(allowed, inventory...)
+	allowed = append(allowed, presentation...)
 	for _, base := range []string{"live_work_fts", "live_short_fts"} {
 		for _, suffix := range []string{"_data", "_idx", "_content", "_docsize", "_config"} {
 			allowed = append(allowed, base+suffix)

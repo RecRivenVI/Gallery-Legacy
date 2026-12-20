@@ -13,6 +13,7 @@ import (
 	"path/filepath"
 	"regexp"
 	"strconv"
+	"strings"
 	"syscall"
 	"time"
 
@@ -37,6 +38,17 @@ func (c *Cache) generate(ctx context.Context, engine func() (*imaging.Engine, er
 	defer removeTemporary(temp)
 	duration := int64(0)
 	input := f.Path
+	if len(f.frames) > 0 {
+		data, contentType, err := ugoiraFrame(f, 0)
+		if err != nil {
+			return zero, err
+		}
+		input = filepath.Join(c.temp, "ugoira-"+hex.EncodeToString(random[:])+"."+contentType[len("image/"):])
+		defer removeTemporary(input)
+		if err = os.WriteFile(input, data, 0600); err != nil {
+			return zero, fmt.Errorf("stage Ugoira cover: %w", err)
+		}
+	}
 	if f.Kind == "video" {
 		input = filepath.Join(c.temp, "video-"+hex.EncodeToString(random[:])+".png")
 		defer removeTemporary(input)
@@ -62,6 +74,19 @@ func (c *Cache) generate(ctx context.Context, engine func() (*imaging.Engine, er
 		return zero, fmt.Errorf("render thumbnail: %w", err)
 	}
 	preview.DurationMs = duration
+	switch strings.ToLower(filepath.Ext(f.Path)) {
+	case ".png", ".webp":
+		preview.DetectedKind = probeImage(f)
+		preview.Animated = preview.DetectedKind == "animation"
+	case ".gif":
+		preview.DetectedKind = "image"
+		if preview.Animated {
+			preview.DetectedKind = "animation"
+		}
+	}
+	if len(f.frames) > 0 {
+		preview.Animated = true
+	}
 	if err = ctx.Err(); err != nil {
 		return zero, err
 	}

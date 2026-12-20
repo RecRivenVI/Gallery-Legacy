@@ -75,9 +75,20 @@ func (v *View) workConditions(q protocol.Query) ([]string, []any, error) {
 		conditions = append(conditions, "s.author_id=?")
 		args = append(args, *q.AuthorID)
 	}
-	if q.MediaType == "image" {
-		conditions = append(conditions, "s.has_image=1", "s.has_video=0")
-	} else if q.MediaType == "video" {
+	switch q.MediaType {
+	case "image":
+		if v.live {
+			conditions = append(conditions, "s.has_image=1")
+		} else {
+			conditions = append(conditions, "s.has_image=1", "EXISTS(SELECT 1 FROM media m WHERE m.work_id=s.work_id AND m.filesystem_media_type='image' AND lower(m.filesystem_file_name) NOT LIKE '%.gif')")
+		}
+	case "animation":
+		if v.live {
+			conditions = append(conditions, "s.has_animation=1")
+		} else {
+			conditions = append(conditions, "s.has_image=1", "EXISTS(SELECT 1 FROM media m WHERE m.work_id=s.work_id AND lower(m.filesystem_file_name) LIKE '%.gif')")
+		}
+	case "video":
 		conditions = append(conditions, "s.has_video=1")
 	}
 	if q.HideEmpty {

@@ -93,25 +93,29 @@ func (value AuthorSummary) Row() map[string]any {
 }
 
 type MediaSummary struct {
-	ID             string `json:"id"`
-	FileName       string `json:"fileName"`
-	RelativePath   string `json:"relativePath"`
-	Type           string `json:"type"`
-	Size           int64  `json:"size"`
-	DurationMs     any    `json:"durationMs"`
-	URL            string `json:"url"`
-	ThumbnailURL   string `json:"thumbnailUrl"`
-	Role           string `json:"role"`
-	DefaultVisible bool   `json:"defaultVisible"`
-	Width          int    `json:"width"`
-	Height         int    `json:"height"`
-	ThumbHash      string `json:"thumbHash"`
-	Animated       bool   `json:"animated"`
-	Subtitles      any    `json:"subtitles"`
+	ID                   string `json:"id"`
+	FileName             string `json:"fileName"`
+	RelativePath         string `json:"relativePath"`
+	Type                 string `json:"type"`
+	Size                 int64  `json:"size"`
+	DurationMs           any    `json:"durationMs"`
+	Format               string `json:"format"`
+	UgoiraURL            string `json:"ugoiraUrl"`
+	FallbackURL          string `json:"fallbackUrl"`
+	FallbackRelativePath string `json:"fallbackRelativePath"`
+	URL                  string `json:"url"`
+	ThumbnailURL         string `json:"thumbnailUrl"`
+	Role                 string `json:"role"`
+	DefaultVisible       bool   `json:"defaultVisible"`
+	Width                int    `json:"width"`
+	Height               int    `json:"height"`
+	ThumbHash            string `json:"thumbHash"`
+	Animated             bool   `json:"animated"`
+	Subtitles            any    `json:"subtitles"`
 }
 
 func (value MediaSummary) Row() map[string]any {
-	return map[string]any{"id": value.ID, "fileName": value.FileName, "relativePath": value.RelativePath, "type": value.Type, "size": value.Size, "durationMs": value.DurationMs, "url": value.URL, "thumbnailUrl": value.ThumbnailURL, "role": value.Role, "defaultVisible": value.DefaultVisible, "width": value.Width, "height": value.Height, "thumbHash": value.ThumbHash, "animated": value.Animated, "subtitles": value.Subtitles}
+	return map[string]any{"id": value.ID, "fileName": value.FileName, "relativePath": value.RelativePath, "type": value.Type, "size": value.Size, "durationMs": value.DurationMs, "format": value.Format, "ugoiraUrl": value.UgoiraURL, "fallbackUrl": value.FallbackURL, "fallbackRelativePath": value.FallbackRelativePath, "url": value.URL, "thumbnailUrl": value.ThumbnailURL, "role": value.Role, "defaultVisible": value.DefaultVisible, "width": value.Width, "height": value.Height, "thumbHash": value.ThumbHash, "animated": value.Animated, "subtitles": value.Subtitles}
 }
 
 type TextSource struct {
@@ -157,9 +161,10 @@ type WorkFlags struct {
 }
 
 type WorkCounts struct {
-	Images int64 `json:"images"`
-	Videos int64 `json:"videos"`
-	Media  int64 `json:"media"`
+	Images     int64 `json:"images"`
+	Animations int64 `json:"animations"`
+	Videos     int64 `json:"videos"`
+	Media      int64 `json:"media"`
 }
 
 type Tag struct {

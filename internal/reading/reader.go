@@ -6,12 +6,15 @@ import (
 	"database/sql"
 	"fmt"
 	"net/url"
+	"path"
+	"path/filepath"
 	"strconv"
 	"strings"
 
 	"github.com/RecRivenVI/Gallery-Legacy/api"
 	"github.com/RecRivenVI/Gallery-Legacy/internal/catalog"
 	"github.com/RecRivenVI/Gallery-Legacy/internal/imaging"
+	"github.com/RecRivenVI/Gallery-Legacy/internal/library"
 	"github.com/RecRivenVI/Gallery-Legacy/internal/metadata"
 
 	_ "modernc.org/sqlite"
@@ -197,6 +200,12 @@ func flag(value any) any {
 func slash(value any) string { return strings.ReplaceAll(text(value), "\\", "/") }
 
 func (v *View) Media(id int64) (Row, error) {
+	if v.live {
+		return v.row(`SELECT m.*,w.platform_id,w.relative_path work_relative_path,w.cover_media_id,
+			p.display_kind,p.display_duration,p.probe_version,p.zip_relative,p.zip_size,p.zip_mtime,p.zip_version,p.frames
+			FROM media m JOIN works w ON w.work_id=m.work_id
+			JOIN live_media_presentation p ON p.media_id=m.media_id WHERE m.media_id=?`, id)
+	}
 	return v.row("SELECT m.*,w.platform_id,w.relative_path work_relative_path,w.cover_media_id FROM media m JOIN works w USING(work_id) WHERE m.media_id=?", id)
 }
 
@@ -225,11 +234,32 @@ func (v *View) mediaDTO(m Row, previews bool, sizes ...string) (Row, error) {
 	if len(sizes) != 0 {
 		purpose = sizes[0]
 	}
-	fingerprint := imaging.Key(text(identity["platform_id"]), text(identity["work_relative_path"])+"/"+text(m["relative_path"]), m["filesystem_size"].(int64), m["filesystem_mtime_ns"].(int64))
-	return (api.MediaSummary{ID: id(m["media_id"]), FileName: text(m["filesystem_file_name"]), RelativePath: slash(m["relative_path"]), Type: text(m["filesystem_media_type"]), Size: m["filesystem_size"].(int64), DurationMs: m["duration_ms"], URL: address("media"), ThumbnailURL: address("thumbnails") + "&purpose=" + purpose + "&v=" + fingerprint, Role: role, DefaultVisible: visible}).Row(), nil
+	name, relative := text(m["filesystem_file_name"]), slash(m["relative_path"])
+	format := strings.TrimPrefix(strings.ToLower(filepath.Ext(name)), ".")
+	kind := text(identity["display_kind"])
+	if kind == "" {
+		kind = library.PresentationKind(filepath.Ext(name))
+	}
+	size, stamp := m["filesystem_size"].(int64), m["filesystem_mtime_ns"].(int64)
+	duration, url := identity["display_duration"], address("media")
+	if duration == int64(0) || kind != "video" {
+		duration = nil
+	}
+	var ugoiraURL, fallback, fallbackRelative string
+	var variant int64
+	if zip := slash(identity["zip_relative"]); zip != "" {
+		fallbackRelative = relative
+		name, relative, format = path.Base(zip), zip, "zip"
+		size, stamp = identity["zip_size"].(int64), identity["zip_mtime"].(int64)
+		variant = identity["zip_version"].(int64)
+		fallback, url = url, url+"&ugoira=archive"
+		ugoiraURL = address("ugoira")
+	}
+	fingerprint := imaging.VariantKey(text(identity["platform_id"]), text(identity["work_relative_path"])+"/"+relative, size, stamp, variant)
+	return (api.MediaSummary{ID: id(m["media_id"]), FileName: name, RelativePath: relative, Type: kind, Format: format, Size: size, DurationMs: duration, URL: url, UgoiraURL: ugoiraURL, FallbackURL: fallback, FallbackRelativePath: fallbackRelative, ThumbnailURL: address("thumbnails") + "&purpose=" + purpose + "&v=" + fingerprint, Animated: kind == "animation", Role: role, DefaultVisible: visible}).Row(), nil
 }
 
-func (v *View) Works(ids []int64, mediaType string) ([]Row, error) {
+func (v *View) Works(ids []int64) ([]Row, error) {
 	result := []Row{}
 	if len(ids) == 0 {
 		return result, nil
@@ -251,7 +281,7 @@ func (v *View) Works(ids []int64, mediaType string) ([]Row, error) {
 			labels = append(labels, Row{"id": id(tag["tag_id"]), "label": tag["display_value"]})
 		}
 		mediaQuery := "SELECT m.* FROM media m WHERE work_id=? AND NOT EXISTS(SELECT 1 FROM field_sources f WHERE f.work_id=m.work_id AND f.field='media.coverDisabled')"
-		if w["cover_media_id"] != nil && mediaType != "video" {
+		if w["cover_media_id"] != nil {
 			mediaQuery = "SELECT m.* FROM media m WHERE work_id=? AND m.media_id=" + id(w["cover_media_id"])
 		}
 		media, err := v.rows(mediaQuery, workID)
@@ -262,7 +292,7 @@ func (v *View) Works(ids []int64, mediaType string) ([]Row, error) {
 		if err != nil {
 			return nil, err
 		}
-		sortCover(media, mediaType, preview)
+		sortCover(media, preview)
 		var cover any
 		if len(media) > 0 {
 			cover, err = v.mediaDTO(media[0], false)
@@ -278,7 +308,11 @@ func (v *View) Works(ids []int64, mediaType string) ([]Row, error) {
 		if source != nil && text(source["source_text"]) != "" {
 			sourceURL = source["source_text"]
 		}
-		summary := (api.WorkSummary{ID: id(w["work_id"]), StableID: publicPath(text(w["platform_id"]), text(w["relative_path"])), PlatformID: text(w["platform_id"]), AuthorID: id(w["author_id"]), SourceWorkID: w["source_work_id"], SourceURL: sourceURL, Title: text(w["title"]), AuthorName: text(w["author_name"]), PublishedAtMs: w["published_at_ms"], SortAtMs: w["sort_at_ms"], MetadataState: text(w["metadata_state"]), EnrichmentState: text(w["enrichment_state"]), Flags: Row{"adult": flag(w["is_adult"]), "aiGenerated": flag(w["is_ai_generated"]), "paid": flag(w["is_paid"])}, Counts: Row{"images": w["image_count"], "videos": w["video_count"], "media": w["media_count"]}, Tags: labels, Cover: cover}).Row()
+		counts, err := v.mediaCounts(workID, w)
+		if err != nil {
+			return nil, err
+		}
+		summary := (api.WorkSummary{ID: id(w["work_id"]), StableID: publicPath(text(w["platform_id"]), text(w["relative_path"])), PlatformID: text(w["platform_id"]), AuthorID: id(w["author_id"]), SourceWorkID: w["source_work_id"], SourceURL: sourceURL, Title: text(w["title"]), AuthorName: text(w["author_name"]), PublishedAtMs: w["published_at_ms"], SortAtMs: w["sort_at_ms"], MetadataState: text(w["metadata_state"]), EnrichmentState: text(w["enrichment_state"]), Flags: Row{"adult": flag(w["is_adult"]), "aiGenerated": flag(w["is_ai_generated"]), "paid": flag(w["is_paid"])}, Counts: counts, Tags: labels, Cover: cover}).Row()
 		details, err := v.workDetails(workID)
 		if err != nil {
 			return nil, err
@@ -303,13 +337,26 @@ func (v *View) Works(ids []int64, mediaType string) ([]Row, error) {
 	return result, nil
 }
 
+func (v *View) mediaCounts(workID int64, work Row) (Row, error) {
+	if v.live {
+		return v.row(`SELECT coalesce(sum(display_kind='image'),0) images,
+			coalesce(sum(display_kind='animation'),0) animations,coalesce(sum(display_kind='video'),0) videos,
+			count(*) media FROM live_media_presentation WHERE work_id=?`, workID)
+	}
+	var animations int64
+	if err := v.tx.QueryRowContext(v.ctx, "SELECT count(*) FROM media WHERE work_id=? AND lower(filesystem_file_name) LIKE '%.gif'", workID).Scan(&animations); err != nil {
+		return nil, err
+	}
+	return Row{"images": work["image_count"].(int64) - animations, "animations": animations, "videos": work["video_count"], "media": work["media_count"]}, nil
+}
+
 func (v *View) extracted(workID int64) (bool, error) {
 	row, err := v.row("SELECT 1 FROM field_sources WHERE work_id=? AND field='media.extractedPreviews'", workID)
 	return row != nil, err
 }
 
 func (v *View) Work(workID int64) (Row, error) {
-	items, err := v.Works([]int64{workID}, "all")
+	items, err := v.Works([]int64{workID})
 	if err != nil || len(items) == 0 {
 		return nil, err
 	}
@@ -379,7 +426,7 @@ func (v *View) Authors(ids []int64) ([]Row, error) {
 		}
 		var cover any
 		if latest != nil {
-			works, err := v.Works([]int64{latest["work_id"].(int64)}, "all")
+			works, err := v.Works([]int64{latest["work_id"].(int64)})
 			if err != nil {
 				return nil, err
 			}
@@ -444,7 +491,7 @@ func (v *View) Chapters(value string) (any, error) {
 	for _, row := range rows {
 		ids = append(ids, row["work_id"].(int64))
 	}
-	return v.Works(ids, "all")
+	return v.Works(ids)
 }
 
 func (v *View) MediaAtPath(value string) (any, error) {

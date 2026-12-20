@@ -6,8 +6,8 @@ import kotlin.js.*
 
 // Native media decoding and input forwarding for the canvas viewer.
 @JsFun(
-    """(url,video,preload,label,loaded,failed)=>{
- const box=document.createElement('div'),e=document.createElement(video?'video':'img');box.dataset.galleryMedia='';
+    """(url,video,animation,preload,label,loaded,failed)=>{
+ const box=document.createElement('div'),e=document.createElement(animation?'canvas':video?'video':'img');box.dataset.galleryMedia='';
  Object.assign(box.style,{position:'fixed',zIndex:'5',overflow:'hidden',pointerEvents:'none',maskMode:'luminance'});
  Object.assign(e.style,{position:'absolute',objectFit:'contain',pointerEvents:'none',touchAction:'none'});
  e.setAttribute('aria-label',label);
@@ -16,16 +16,17 @@ import kotlin.js.*
   e.preload=preload?'auto':'metadata';
   e.onloadeddata=()=>loaded(e.videoWidth,e.videoHeight);
  }else {
-  e.onload=()=>loaded(e.naturalWidth,e.naturalHeight);
+  if(animation){e.width=0;e.height=0}else e.onload=()=>loaded(e.naturalWidth,e.naturalHeight);
   const canvas=[...document.querySelectorAll('*')].flatMap(n=>[...n.shadowRoot?.querySelectorAll('canvas')||[]]).reverse()[0];
   for(const type of ['pointerdown','pointermove','pointerup','pointercancel','wheel'])e.addEventListener(type,event=>{if(event.ctrlKey||event.metaKey)return;if(canvas){let target=document.activeElement;while(target?.shadowRoot?.activeElement)target=target.shadowRoot.activeElement;const recipient=target?.tagName==='CANVAS'?target:canvas;if(type==='pointerdown')recipient.focus();const copy=type==='wheel'?new WheelEvent(type,event):new PointerEvent(type,event);recipient.dispatchEvent(copy);if(type!=='pointermove')event.preventDefault()}});
  }
- e.onerror=()=>failed(video?e.error?.code||0:0);e.src=url;box.append(e);document.body.append(box);return box;
+ if(!animation){e.onerror=()=>failed(video?e.error?.code||0:0);e.src=url}box.append(e);document.body.append(box);return box;
 }"""
 )
 external fun createMedia(
     url: String,
     video: Boolean,
+    animation: Boolean,
     preload: Boolean,
     label: String,
     loaded: (Int, Int) -> Unit,
@@ -35,9 +36,9 @@ external fun createMedia(
 @JsFun(
     """(box,x,y,w,h,scale,panX,panY,holes,opacity,active)=>{
  Object.assign(box.style,{left:x+'px',top:y+'px',width:w+'px',height:h+'px',opacity:String(opacity)});
- const media=box.firstChild,iw=media.naturalWidth||media.videoWidth,ih=media.naturalHeight||media.videoHeight;
+ const media=box.firstChild,canvas=media.tagName==='CANVAS',iw=canvas?media.width:media.naturalWidth||media.videoWidth,ih=canvas?media.height:media.naturalHeight||media.videoHeight;
  const fit=iw&&ih?Math.min(w/iw,h/ih)*scale:0,mw=fit?iw*fit:w*scale,mh=fit?ih*fit:h*scale;
- Object.assign(media.style,{left:(panX+(w-mw)/2)+'px',top:(panY+(h-mh)/2)+'px',width:mw+'px',height:mh+'px',pointerEvents:active&&opacity>.01&&media.tagName==='IMG'?'auto':'none'});
+ Object.assign(media.style,{left:(panX+(w-mw)/2)+'px',top:(panY+(h-mh)/2)+'px',width:mw+'px',height:mh+'px',pointerEvents:active&&opacity>.01&&media.tagName!=='VIDEO'?'auto':'none'});
  const key=holes==='[]'?'':w+':'+h+':'+holes;
  if(box.dataset.galleryMask!==key){
   box.dataset.galleryMask=key;
@@ -64,7 +65,7 @@ external fun placeMedia(
 )
 
 @JsFun(
-    "e=>{e.galleryVideoRequest?.abort();const m=e.firstChild;if(m.pause)m.pause();m.removeAttribute('src');if(m.load)m.load();if(e.galleryVideoBlob)URL.revokeObjectURL(e.galleryVideoBlob);e.remove()}"
+    "e=>{e.galleryAnimation?.close();e.galleryVideoRequest?.abort();const m=e.firstChild;if(m.pause)m.pause();m.removeAttribute('src');if(m.load)m.load();if(e.galleryVideoBlob)URL.revokeObjectURL(e.galleryVideoBlob);e.remove()}"
 )
 external fun releaseMedia(element: JsAny)
 

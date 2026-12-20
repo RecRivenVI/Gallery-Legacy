@@ -16,6 +16,7 @@ import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.unit.*
 import kotlin.math.*
 import kotlinx.coroutines.*
+import kotlinx.coroutines.flow.collectLatest
 import kotlinx.serialization.json.*
 
 @Composable
@@ -51,10 +52,13 @@ internal fun ViewerStage(
             state.pan.y,
             if (state.dragging) snap() else spring(dampingRatio = 1f, stiffness = 324f),
         )
-    LaunchedEffect(state.lastPointer) {
-        autoHidden = false
-        delay(1800)
-        autoHidden = true
+    LaunchedEffect(state) {
+        snapshotFlow { state.lastPointer }
+            .collectLatest {
+                autoHidden = false
+                delay(1800)
+                autoHidden = true
+            }
     }
     val videoFullscreen by
         remember(playback) { derivedStateOf { playback?.status?.fullscreen == true } }
@@ -79,15 +83,16 @@ internal fun ViewerStage(
                 state.lastPointer = now()
                 val x = e.changes.firstOrNull()?.position?.x ?: 0f
                 state.nearEdge =
-                    x < with(density) { 200.dp.toPx() } ||
-                        x > rect.width - with(density) { 200.dp.toPx() }
+                    !phone &&
+                        (x < with(density) { 200.dp.toPx() } ||
+                            x > rect.width - with(density) { 200.dp.toPx() })
             }
     ) {
         Box(Modifier.fillMaxSize().viewerGestures(state, phone, playback)) {
             Box(Modifier.fillMaxSize()) {
                 if (media == null)
                     Label(
-                        "这个作品没有图片或视频",
+                        "这个作品没有可阅读的媒体",
                         Modifier.align(Alignment.Center),
                         color = Color(0xffcfcfcf),
                         size = 14,

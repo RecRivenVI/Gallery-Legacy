@@ -155,7 +155,7 @@ func generate(root string, port, count int) error {
 					return err
 				}
 			}
-			metadata := map[string]any{"id": fmt.Sprint(i + 1), "title": fmt.Sprintf("Abstract Study A%06d · 合成作品 🌈", platformIndex*1000+i), "description": "合成几何图案\nhttps://example.invalid/gallery\n<b>&\"' 作为普通文字", "caption": "合成几何图案\nhttps://example.invalid/gallery\n<b>&\"' 作为普通文字", "tags": []string{"synthetic", "几何", strings.Repeat("长标签", 8)}, "user": map[string]any{"id": "700", "name": "Synthetic Author"}, "authorName": "Synthetic Author"}
+			metadata := map[string]any{"id": fmt.Sprint(i + 1), "title": fmt.Sprintf("Abstract Study A%06d · 合成作品 🌈", platformIndex*1000+i), "description": "合成几何图案\nhttps://example.invalid/gallery\n<b>&\"' 作为普通文字", "caption": "合成几何图案\nhttps://example.invalid/gallery\n<b>&\"' 作为普通文字", "tags": []string{"synthetic", "几何", "a,b", strings.Repeat("长标签", 8)}, "user": map[string]any{"id": "700", "name": "Synthetic Author"}, "authorName": "Synthetic Author"}
 			if platform.ID == "pixiv" {
 				metadata["type"] = "illust"
 				metadata["x_restrict"] = i % 3

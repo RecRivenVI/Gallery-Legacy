@@ -117,7 +117,9 @@ func TestCoverPreloadYieldsToScanAndResumesWithoutRepeatingCompleted(t *testing.
 				t.Fatal(err)
 			}
 			defer db.Close()
-			_, err = db.Exec(`CREATE TABLE works(work_id INTEGER PRIMARY KEY,platform_id TEXT,relative_path TEXT,relative_path_key TEXT,cover_media_id INTEGER);CREATE TABLE media(media_id INTEGER PRIMARY KEY,work_id INTEGER,relative_path TEXT,relative_path_key TEXT,filesystem_media_type TEXT,filesystem_size INTEGER,filesystem_mtime_ns INTEGER);`)
+			_, err = db.Exec(`CREATE TABLE works(work_id INTEGER PRIMARY KEY,platform_id TEXT,relative_path TEXT,relative_path_key TEXT,cover_media_id INTEGER);
+				CREATE TABLE media(media_id INTEGER PRIMARY KEY,work_id INTEGER,relative_path TEXT,relative_path_key TEXT,filesystem_media_type TEXT,filesystem_size INTEGER,filesystem_mtime_ns INTEGER);
+				CREATE VIEW live_media_presentation AS SELECT media_id,NULL zip_relative,NULL zip_key,NULL zip_size,NULL zip_mtime,NULL zip_version FROM media;`)
 			if err != nil {
 				t.Fatal(err)
 			}

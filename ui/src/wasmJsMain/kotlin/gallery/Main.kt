@@ -19,6 +19,7 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.window.ComposeViewport
 import kotlinx.coroutines.*
 import kotlinx.serialization.json.*
+import top.yukonga.miuix.kmp.theme.MiuixTheme
 
 fun main() {
     ComposeViewport {
@@ -84,18 +85,7 @@ fun main() {
                 }
             }
             DisposableEffect(Unit) {
-                val close = listenHistory { hash ->
-                    val route = routeFromBrowser(hash)
-                    gallery.panel = ""
-                    gallery.drawer = false
-                    if (route != gallery.route) {
-                        gallery.pageDirection = if (route.page > gallery.route.page) 1 else -1
-                        gallery.route = route
-                        gallery.search.sync(route, history = true)
-                        gallery.reload()
-                    }
-                    gallery.restoreViewer(hash)
-                }
+                val close = listenHistory(gallery.history::visit)
                 onDispose { close() }
             }
             DisposableEffect(Unit) {
@@ -197,7 +187,9 @@ private fun ThemeTransition(target: Palette, reduced: Boolean, content: @Composa
     ) {
         snapshot?.let { androidx.compose.foundation.Image(it, null, Modifier.fillMaxSize()) }
         Box(Modifier.fillMaxSize().alpha(alpha.value)) {
-            CompositionLocalProvider(LocalPalette provides palette) { content() }
+            MiuixTheme(colors = if (palette.dark) NightScheme else DayScheme) {
+                CompositionLocalProvider(LocalPalette provides palette) { content() }
+            }
         }
     }
 }

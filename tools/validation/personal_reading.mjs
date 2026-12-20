@@ -17,9 +17,10 @@ const checks = [],
 const context = await browser.newContext({
   viewport: { width: 1440, height: 900 },
 });
-await context.addInitScript(() =>
-  localStorage.setItem("gallery_theme", "dark"),
-);
+await context.addInitScript(() => {
+  localStorage.setItem("gallery_theme", "dark");
+  localStorage.setItem("gallery_manga_enabled", "1");
+});
 const page = await context.newPage();
 page.on("pageerror", (e) => errors.push(e.message));
 async function api(endpoint, input) {
@@ -177,10 +178,24 @@ try {
   checks.push("history and continue pages");
   await click(first.name);
   await click(second.name);
-  await replaceText(
-    page.getByRole("textbox", { name: "密码", exact: true }),
-    "sample",
-  );
+  const password = page.getByRole("textbox", { name: "密码", exact: true });
+  const login = page.getByRole("button", { name: "登录", exact: true });
+  await login.waitFor();
+  assert(await login.isDisabled(), "empty password cannot submit");
+  await replaceText(password, "incorrect-fixture");
+  await click("登录");
+  const message = page.getByText("密码不正确，请重新输入", { exact: true });
+  await message.waitFor();
+  assert.equal((await api("session")).account.id, first.id);
+  const [errorBox, buttonBox] = await Promise.all([
+    message.boundingBox(),
+    login.boundingBox(),
+  ]);
+  assert(errorBox && buttonBox && errorBox.y >= 0);
+  assert(errorBox.y + errorBox.height <= page.viewportSize().height);
+  assert(Math.abs(errorBox.y - buttonBox.y) <= buttonBox.height);
+  await replaceText(password, "sample");
+  await message.waitFor({ state: "hidden" });
   await click("登录");
   await wait(
     async () => (await api("session")).account.id === second.id,
@@ -197,7 +212,9 @@ try {
     async () => (await api("session")).account.id === first.id,
     "switch back",
   );
-  checks.push("password account switch and preferences isolation");
+  checks.push(
+    "inline login feedback, password account switch and preferences isolation",
+  );
   // Only the exact Fanbox/pixiv key is automatic.
   const author = (await api("authors?platform=pixivFANBOX")).items[0];
   await go(author.stableId);

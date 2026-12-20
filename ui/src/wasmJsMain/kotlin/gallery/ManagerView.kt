@@ -28,7 +28,7 @@ fun ManagerApp(state: ManagerState) {
     val p = LocalPalette.current
     val mainFocus = remember { FocusRequester() }
     LaunchedEffect(state.confirmation) { if (state.confirmation == null) mainFocus.requestFocus() }
-    Box(Modifier.fillMaxSize().background(p.bg)) {
+    Box(Modifier.fillMaxSize().background(if (p.dark) p.bg else p.glass)) {
         Row(
             Modifier.fillMaxSize()
                 .focusRequester(mainFocus)
@@ -37,10 +37,21 @@ fun ManagerApp(state: ManagerState) {
                 .then(semanticControl("group", hidden = state.confirmation != null))
         ) {
             Column(
-                Modifier.width(200.dp).fillMaxHeight().background(p.glass).padding(12.dp),
+                Modifier.width(196.dp)
+                    .fillMaxHeight()
+                    .background(if (p.dark) p.glass else p.bg)
+                    .padding(12.dp),
                 verticalArrangement = Arrangement.spacedBy(8.dp),
             ) {
-                Label("画廊", Modifier.padding(12.dp), size = 18, bold = true)
+                Row(
+                    Modifier.padding(8.dp),
+                    horizontalArrangement = Arrangement.spacedBy(10.dp),
+                    verticalAlignment = Alignment.CenterVertically,
+                ) {
+                    Brand()
+                    Label("画廊", size = 19, bold = true)
+                    Label("管理器", color = p.faint, size = 12)
+                }
                 Rule()
                 managerPages.forEach { (id, label) ->
                     Action(
@@ -80,7 +91,7 @@ fun ManagerApp(state: ManagerState) {
                 Column(
                     Modifier.weight(1f)
                         .fillMaxWidth()
-                        .verticalScroll(rememberScrollState())
+                        .verticalScroll(key(state.page) { rememberScrollState() })
                         .padding(start = 24.dp, end = 24.dp, bottom = 24.dp),
                     verticalArrangement = Arrangement.spacedBy(16.dp),
                 ) {

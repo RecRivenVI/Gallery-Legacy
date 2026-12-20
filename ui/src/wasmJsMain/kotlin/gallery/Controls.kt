@@ -25,8 +25,17 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.*
+import top.yukonga.miuix.kmp.basic.Button
+import top.yukonga.miuix.kmp.basic.ButtonDefaults
+import top.yukonga.miuix.kmp.basic.Card
+import top.yukonga.miuix.kmp.basic.CardDefaults
+import top.yukonga.miuix.kmp.basic.HorizontalDivider
+import top.yukonga.miuix.kmp.basic.Switch
 
 var fluentPaths by mutableStateOf<Map<String, List<String>>>(emptyMap())
+private val pathsByIcon by lazy {
+    fluentPaths.mapValues { (_, lines) -> lines.map { PathParser().parsePathString(it).toPath() } }
+}
 
 @Composable
 fun Modifier.keyboardFocus(shape: Shape = GalleryShape(Metrics.radius.dp)): Modifier {
@@ -49,13 +58,25 @@ fun Label(
     maxLines: Int = Int.MAX_VALUE,
 ) {
     val fonts = LocalFonts.current
-    fonts?.ensure(value)
-    if (fonts != null && !fonts.ready(value)) {
-        Box(modifier.heightIn(min = (size + 4).dp).semantics { contentDescription = value })
+    val text = if (fonts == null) AnnotatedString(value) else fonts.label(value)
+    if (text == null) {
+        // Reserve an em per ideograph while its local subset arrives. Neighboring
+        // buttons must not slide under a pointer already over the toolbar.
+        var halfEms = 0
+        for (i in 0 until minOf(value.length, 64)) {
+            val ch = value[i]
+            if (ch == '\n') break
+            halfEms += if (ch.code < 128 || ch.isSurrogate()) 1 else 2
+        }
+        Box(
+            modifier
+                .sizeIn(minWidth = (size * halfEms / 2f).dp, minHeight = (size + 4).dp)
+                .semantics { contentDescription = value }
+        )
         return
     }
     BasicText(
-        fonts?.annotated(value) ?: AnnotatedString(value),
+        text,
         modifier,
         style =
             TextStyle(
@@ -76,10 +97,7 @@ fun Fluent(
     color: Color = LocalPalette.current.fg,
     size: Int = 20,
 ) {
-    val paths =
-        remember(name, fluentPaths) {
-            fluentPaths[name].orEmpty().map { PathParser().parsePathString(it).toPath() }
-        }
+    val paths = if (fluentPaths.isEmpty()) emptyList() else pathsByIcon[name].orEmpty()
     Canvas(modifier.size(size.dp)) {
         val side = this.size.minDimension
         val inset = Offset((this.size.width - side) / 2, (this.size.height - side) / 2)
@@ -107,6 +125,29 @@ fun Action(
 ) {
     val p = LocalPalette.current
     val source = remember { MutableInteractionSource() }
+    if (primary && onLongClick == null && selected == null && text.isNotEmpty()) {
+        Button(
+            onClick = onClick,
+            modifier =
+                modifier
+                    .then(semanticControl("button", description, enabled))
+                    .keyboardFocus(GalleryShape(14.dp)),
+            colors = ButtonDefaults.buttonColorsPrimary(),
+            cornerRadius = 14.dp,
+            minWidth = 64.dp,
+            minHeight = if (coarsePointer()) 44.dp else 38.dp,
+            insideMargin = PaddingValues(horizontal = 16.dp, vertical = 8.dp),
+            enabled = enabled,
+            interactionSource = source,
+        ) {
+            if (icon != null) {
+                Fluent(icon, color = p.accentInk, size = 18)
+                Spacer(Modifier.width(7.dp))
+            }
+            Label(text, color = p.accentInk, bold = true, size = fontSize, maxLines = 1)
+        }
+        return
+    }
     val hover by source.collectIsHoveredAsState()
     val press by source.collectIsPressedAsState()
     val focus by source.collectIsFocusedAsState()
@@ -118,7 +159,12 @@ fun Action(
             hover -> p.tint
             else -> Color.Transparent
         }
-    val fg = if (primary) p.accentInk else p.fg
+    val fg =
+        when {
+            primary -> p.accentInk
+            selected == true -> p.info
+            else -> p.fg
+        }
     val shape = GalleryShape(Metrics.radius.dp)
     Row(
         modifier
@@ -230,7 +276,7 @@ fun Field(
     var hadFocus by remember { mutableStateOf(false) }
     LaunchedEffect(autoFocus) { if (autoFocus) focus.requestFocus() }
     LaunchedEffect(focusRequest) { if (focusRequest > 0) focus.requestFocus() }
-    fonts?.ensure(editing.text)
+    if (password) fonts?.ensure("•") else fonts?.ensure(editing.text)
     LaunchedEffect(value) {
         if (editing.composition == null && editing.text != value)
             editing =
@@ -320,13 +366,6 @@ fun Field(
 
 @Composable
 fun Toggle(label: String, checked: Boolean, enabled: Boolean = true, onChange: (Boolean) -> Unit) {
-    val p = LocalPalette.current
-    val x by
-        animateFloatAsState(
-            if (checked) 14f else 0f,
-            if (LocalReducedMotion.current) snap()
-            else spring(stiffness = Spring.StiffnessMediumLow),
-        )
     Row(
         Modifier.then(semanticControl("switch", label, enabled, checked = checked))
             .fillMaxWidth()
@@ -342,13 +381,12 @@ fun Toggle(label: String, checked: Boolean, enabled: Boolean = true, onChange: (
         verticalAlignment = Alignment.CenterVertically,
     ) {
         Label(label, Modifier.weight(1f))
-        Canvas(Modifier.size(34.dp, 20.dp).alpha(if (enabled) 1f else .4f)) {
-            drawRoundRect(
-                if (checked) p.accent else p.fg.copy(alpha = .22f),
-                cornerRadius = androidx.compose.ui.geometry.CornerRadius(10.dp.toPx()),
-            )
-            drawCircle(Color.White, 8.dp.toPx(), Offset((10 + x).dp.toPx(), 10.dp.toPx()))
-        }
+        Switch(
+            checked = checked,
+            onCheckedChange = null,
+            enabled = enabled,
+            modifier = Modifier.clearAndSetSemantics {},
+        )
     }
 }
 
@@ -456,8 +494,8 @@ fun Segment(
         modifier
             .then(semanticControl("radiogroup"))
             .height(34.dp)
-            .clip(GalleryShape(7.dp))
-            .background(p.tint)
+            .clip(GalleryShape(11.dp))
+            .background(p.field)
             .padding(3.dp)
             .onPreviewKeyEvent { e ->
                 val delta =
@@ -482,9 +520,12 @@ fun Segment(
                 Modifier.fillMaxHeight()
                     .then(semanticControl("radio", label, checked = selected == index))
                     .focusRequester(focuses[index])
-                    .clip(GalleryShape(4.dp))
-                    .background(if (selected == index) p.field else Color.Transparent)
-                    .keyboardFocus(GalleryShape(4.dp))
+                    .clip(GalleryShape(8.dp))
+                    .background(
+                        if (selected == index) (if (p.dark) p.pressed else Color.White)
+                        else Color.Transparent
+                    )
+                    .keyboardFocus(GalleryShape(8.dp))
                     .selectable(selected = selected == index, role = Role.RadioButton) {
                         onChange(index)
                     }
@@ -500,7 +541,7 @@ fun Segment(
 
 @Composable
 fun Rule() {
-    Box(Modifier.fillMaxWidth().height(1.dp).background(LocalPalette.current.divider))
+    HorizontalDivider(thickness = 1.dp, color = LocalPalette.current.divider)
 }
 
 @Composable
@@ -510,17 +551,17 @@ fun Section(
     content: @Composable ColumnScope.() -> Unit,
 ) {
     val p = LocalPalette.current
-    Column(
-        modifier
-            .fillMaxWidth()
-            .clip(GalleryShape(12.dp))
-            .background(p.glass)
-            .border(1.dp, p.edge, GalleryShape(12.dp))
-            .padding(16.dp),
-        verticalArrangement = Arrangement.spacedBy(12.dp),
+    Card(
+        modifier = modifier.fillMaxWidth(),
+        cornerRadius = 18.dp,
+        insideMargin = PaddingValues(18.dp),
+        colors =
+            CardDefaults.defaultColors(color = if (p.dark) p.glass else p.bg, contentColor = p.fg),
     ) {
-        if (title.isNotEmpty()) Label(title, bold = true, size = 16)
-        content()
+        Column(Modifier.fillMaxWidth(), verticalArrangement = Arrangement.spacedBy(12.dp)) {
+            if (title.isNotEmpty()) Label(title, bold = true, size = 16)
+            content()
+        }
     }
 }
 

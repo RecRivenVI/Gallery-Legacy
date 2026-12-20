@@ -52,6 +52,12 @@ fun OverflowLine(
     val scroll = rememberScrollState()
     val reduced = LocalReducedMotion.current
     LaunchedEffect(hover, value, scroll.maxValue, reduced) {
+        if (
+            scroll.maxValue == 0 ||
+                scroll.maxValue == Int.MAX_VALUE ||
+                (!hover && scroll.value == 0)
+        )
+            return@LaunchedEffect
         if (reduced) {
             scroll.scrollTo(0)
             return@LaunchedEffect
@@ -80,14 +86,14 @@ fun Tags(
     wrap: Boolean = false,
 ) {
     val scroll = rememberScrollState()
-    val strings = tags.map { it.label }
+    val strings = remember(tags) { tags.map { it.label } }
     if (strings.isEmpty()) return
     if (wrap) {
         FlowRow(
             horizontalArrangement = Arrangement.spacedBy(4.dp),
             verticalArrangement = Arrangement.spacedBy(4.dp),
         ) {
-            strings.forEach { tag -> TagChip(tag, state, false) }
+            strings.forEach { tag -> TagChip(tag, state, false, detail = true) }
         }
         return
     }
@@ -113,6 +119,12 @@ fun Tags(
     }
     val reduced = LocalReducedMotion.current
     LaunchedEffect(hover, scroll.maxValue, reduced) {
+        if (
+            scroll.maxValue == 0 ||
+                scroll.maxValue == Int.MAX_VALUE ||
+                (!hover && scroll.value == 0)
+        )
+            return@LaunchedEffect
         if (reduced) {
             scroll.scrollTo(0)
             return@LaunchedEffect
@@ -128,20 +140,31 @@ fun Tags(
 }
 
 @Composable
-private fun TagChip(tag: String, state: GalleryState, onImage: Boolean) {
+private fun TagChip(tag: String, state: GalleryState, onImage: Boolean, detail: Boolean = false) {
     val p = LocalPalette.current
     val chip =
-        Modifier.height(if (onImage) 20.dp else 22.dp).keyboardFocus(GalleryShape(4.dp)).clickable {
-            state.filters.includeTag(tag)
-        }
-    if (onImage)
-        GlassSurface(chip, radius = 2.dp, color = Color.Black, opacity = .6f) {
-            Box(
-                Modifier.fillMaxHeight().padding(horizontal = 7.dp),
-                contentAlignment = Alignment.Center,
-            ) {
-                Label(tag, color = Color.White, size = 11, maxLines = 1)
+        Modifier.height(if (onImage) 20.dp else if (detail) 30.dp else 22.dp)
+            .keyboardFocus(GalleryShape(6.dp))
+            .clickable(role = Role.Button) {
+                state.filters.includeTag(tag)
             }
+    if (onImage)
+        Box(
+            chip
+                .background(Color.Black.copy(alpha = .62f), GalleryShape(6.dp))
+                .padding(horizontal = 7.dp),
+            contentAlignment = Alignment.Center,
+        ) {
+            Label(tag, color = Color.White, size = 11, maxLines = 1)
+        }
+    else if (detail)
+        Box(
+            chip
+                .background(p.accent.copy(alpha = .09f), GalleryShape(8.dp))
+                .padding(horizontal = 8.dp),
+            contentAlignment = Alignment.Center,
+        ) {
+            Label("#" + tag, color = p.accent, size = 12, maxLines = 1)
         }
     else
         Box(
@@ -166,20 +189,35 @@ fun ContentCard(
     val hover = hovered || longPress
     var spread by remember { mutableStateOf(false) }
     var previews by remember(itemKey(item)) { mutableStateOf<List<MediaSummaryWire>>(emptyList()) }
-    LaunchedEffect(hover) {
+    LaunchedEffect(hover, state.reduceMotion, item.stableId) {
         if (hover && !state.reduceMotion) {
             delay(120)
             spread = true
-            if (!item.isAuthor && !item.isFolder && !item.isFile && previews.isEmpty())
+            if (
+                !item.isAuthor &&
+                    !item.isFolder &&
+                    !item.isFile &&
+                    previews.isEmpty() &&
+                    (item.counts.media > 1 || item.cover?.defaultVisible == false) &&
+                    state.route.kind != "pages"
+            )
                 try {
                     previews =
                         resolveWork(item.stableId).let { work ->
                             visibleMedia(work).filter { it.id != work.cover?.id }.take(3)
                         }
+                } catch (e: CancellationException) {
+                    throw e
                 } catch (_: Exception) {
                     previews = emptyList()
                 }
-        } else spread = false
+        } else {
+            spread = false
+            if (previews.isNotEmpty()) {
+                if (!state.reduceMotion) delay(650)
+                previews = emptyList()
+            }
+        }
     }
     val selected = state.viewer?.work?.stableId == item.stableId
     val outer =
@@ -187,7 +225,7 @@ fun ContentCard(
             .fillMaxWidth()
             .zIndex(if (hover) 2f else 0f)
             .hoverable(interactions)
-            .keyboardFocus(GalleryShape(6.dp))
+            .keyboardFocus(GalleryShape(Metrics.cardRadius.dp))
             .combinedClickable(
                 interactionSource = interactions,
                 indication = null,
@@ -210,7 +248,10 @@ fun ContentCard(
                 }
             }
             .semantics { contentDescription = title(item) }
-            .then(if (selected) Modifier.border(2.dp, p.fg, GalleryShape(6.dp)) else Modifier)
+            .then(
+                if (selected) Modifier.border(2.dp, p.fg, GalleryShape(Metrics.cardRadius.dp))
+                else Modifier
+            )
     val blur =
         animateDpAsState(
             if (state.privacy) 18.dp else 0.dp,
@@ -224,7 +265,12 @@ fun ContentCard(
     val authorLink =
         if (item.work.authorId.isNotEmpty() && author(item).isNotEmpty())
             Modifier.cardLink(author(item)) {
-                state.navigate(Route(path = item.stableId.substringBeforeLast('/')))
+                state.navigate(
+                    Route(
+                        path = item.stableId.substringBeforeLast('/'),
+                        pageSize = state.route.pageSize,
+                    )
+                )
             }
         else Modifier
     val attribution =
@@ -233,7 +279,7 @@ fun ContentCard(
                     (if (state.filters.mixed) platformBadges[item.work.platformId] + " · "
                     else "") + item.authorEntry?.handle.orEmpty(),
                     grouped(item.workCount) + " 个作品",
-                    item.latestAtMs?.takeIf { it > 0 }?.let { isoDate(it.toDouble()) }.orEmpty(),
+                    item.latestAtMs.takeIf { it > 0 }?.let { isoDate(it.toDouble()) }.orEmpty(),
                 )
                 .filter { it.isNotEmpty() }
                 .joinToString(" · ")
@@ -251,9 +297,14 @@ fun ContentCard(
         cover = { Cover(item, state, Modifier.fillMaxSize(), hover, spread, previews) },
         title = {
             Row(Modifier.fillMaxSize(), verticalAlignment = Alignment.CenterVertically) {
-                OverflowLine(title(item), hover, Modifier.weight(1f).then(titleLink), bold = true)
-                if (!item.isAuthor && !item.isFolder && !item.isFile)
-                    CardFavorite(state, item.work, hover)
+                OverflowLine(
+                    title(item),
+                    hover,
+                    Modifier.weight(1f).then(titleLink),
+                    bold = true,
+                    size = 14,
+                )
+                if (!item.isAuthor && !item.isFolder && !item.isFile) CardFavorite(state, item.work)
             }
         },
         author = {
@@ -262,7 +313,9 @@ fun ContentCard(
                 verticalAlignment = Alignment.CenterVertically,
                 horizontalArrangement = Arrangement.spacedBy(4.dp),
             ) {
-                if (!state.hideAvatars && !list) Fluent("author", size = 16, color = p.faint)
+                if (!state.hideAvatars && !list && !item.isAuthor && attribution.isNotBlank()) {
+                    AuthorMark(attribution)
+                }
                 OverflowLine(
                     attribution,
                     hover,
@@ -348,11 +401,11 @@ private fun Cover(
                     if (state.reduceMotion) snap() else spring(dampingRatio = 1f, stiffness = 324f),
                 )
             }
-            val progress = animation.value
             Thumbnail(
                 media,
                 Modifier.fillMaxSize()
                     .graphicsLayer {
+                        val progress = animation.value
                         translationX = size.width * x * progress
                         translationY = size.height * y * progress
                         rotationZ = r * progress
@@ -360,11 +413,11 @@ private fun Cover(
                         scaleX = .8f - index * .02f
                         scaleY = scaleX
                     }
-                    .clip(GalleryShape(6.dp))
+                    .clip(GalleryShape(Metrics.cardRadius.dp))
                     .then(rememberCardMedia(state, media.url).image()),
             )
         }
-        Box(Modifier.fillMaxSize().clip(GalleryShape(6.dp)).background(p.tint)) {
+        Box(Modifier.fillMaxSize().clip(GalleryShape(Metrics.cardRadius.dp)).background(p.tint)) {
             Box(Modifier.fillMaxSize()) {
                 when {
                     item.isFolder -> Fluent("folder", Modifier.align(Alignment.Center), p.faint, 48)
@@ -397,11 +450,8 @@ private fun Cover(
                 if (!item.isAuthor && !item.isFolder)
                     Box(Modifier.fillMaxSize().then(coverVisibility.badges())) {
                         val counts = item.counts.media
-                        if (counts > 1)
-                            Chip(grouped(counts), Modifier.align(Alignment.TopEnd).padding(6.dp))
                         val badges = buildList {
-                            if (state.filters.mixed && !item.isFile)
-                                platformBadges[item.work.platformId]?.let { add(it) }
+                            if (state.filters.mixed && !item.isFile) add(item.work.platformId)
                             if (
                                 item.work.platformId == "pixiv" &&
                                     item.work.details?.rating in listOf(1L, 2L)
@@ -409,14 +459,23 @@ private fun Cover(
                                 add(if (item.work.details?.rating == 2L) "R-18G" else "R-18")
                             if (item.work.platformId == "pixiv" && item.flags.aiGenerated == true)
                                 add("AI")
-                            if (item.cover?.type == "video") add("视频")
+                            addAll(item.mediaBadgeTypes(item.isFile || state.route.kind == "pages"))
                         }
-                        if (badges.isNotEmpty())
-                            Chip(
-                                badges.joinToString(" · "),
-                                Modifier.align(Alignment.TopStart).padding(6.dp),
-                            )
-                        if (item.tags.isNotEmpty())
+                        if (badges.isNotEmpty() || counts > 1)
+                            Row(
+                                Modifier.align(Alignment.TopStart).fillMaxWidth().padding(6.dp),
+                                horizontalArrangement = Arrangement.spacedBy(4.dp),
+                            ) {
+                                FlowRow(
+                                    Modifier.weight(1f),
+                                    horizontalArrangement = Arrangement.spacedBy(4.dp),
+                                    verticalArrangement = Arrangement.spacedBy(4.dp),
+                                ) {
+                                    badges.forEach { Chip(it) }
+                                }
+                                if (counts > 1) Chip(grouped(counts))
+                            }
+                        if (state.showCardTags && item.tags.isNotEmpty() && state.size != 0)
                             Box(Modifier.align(Alignment.BottomStart).padding(6.dp)) {
                                 Tags(item.tags, state, hover, true)
                             }
@@ -451,9 +510,11 @@ fun Collage(media: List<MediaSummaryWire>) {
 fun Chip(text: String, modifier: Modifier = Modifier) {
     Box(
         modifier
-            .clip(GalleryShape(2.dp))
-            .background(Color.Black.copy(alpha = .6f))
-            .border(1.dp, Color.White.copy(alpha = .1f), GalleryShape(2.dp))
+            .background(
+                if (text == "R-18" || text == "R-18G") Color(0xffdc375b).copy(alpha = .91f)
+                else Color.Black.copy(alpha = .65f),
+                GalleryShape(7.dp),
+            )
             .padding(horizontal = 7.dp, vertical = 3.dp)
     ) {
         Label(text, color = Color.White, size = 11, maxLines = 1)

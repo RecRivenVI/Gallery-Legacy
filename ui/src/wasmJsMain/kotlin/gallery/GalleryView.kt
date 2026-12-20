@@ -33,12 +33,14 @@ fun GalleryApp(state: GalleryState, width: Int, height: Int) {
     val narrow = width < 900
     val sidebar by
         animateDpAsState(
-            if (state.expanded) 240.dp else 50.dp,
+            if (state.expanded) Metrics.sidebar.dp else Metrics.collapsed.dp,
             if (state.reduceMotion) snap() else spring(dampingRatio = 1f, stiffness = 324f),
         )
     val split = state.viewer?.split == true && width >= 1280 && !coarsePointer()
     val modal = state.panel.isNotEmpty() || state.drawer || (!split && state.viewer != null)
     val pagerVisible = state.pagerVisible
+    val canDock = width >= 1180 && !split && state.route.supportsTags
+    val tagsOpen = state.tagRail && canDock
     val mainFocus = remember { FocusRequester() }
     LaunchedEffect(modal) { if (!modal) mainFocus.requestFocus() }
     val gridShare by
@@ -98,29 +100,36 @@ fun GalleryApp(state: GalleryState, width: Int, height: Int) {
                         Sidebar(state, Modifier.width(sidebar).fillMaxHeight(), state.expanded)
                     Row(Modifier.weight(1f).fillMaxHeight()) {
                         Column(Modifier.fillMaxWidth(gridShare).fillMaxHeight()) {
-                            GalleryHeader(state, narrow, width)
-                            Box(Modifier.weight(1f)) {
-                                GalleryResults(
-                                    state,
-                                    Modifier.fillMaxSize()
-                                        .then(
-                                            if (pagerVisible && !modal)
-                                                Modifier.captureBackdrop(resultsBackdrop)
-                                            else Modifier
-                                        ),
-                                    narrow,
-                                )
-                                if (pagerVisible)
-                                    CompositionLocalProvider(
-                                        LocalBackdrop provides if (modal) null else resultsBackdrop
-                                    ) {
-                                        Pager(
+                            GalleryHeader(state, narrow, width, canDock)
+                            Row(Modifier.weight(1f)) {
+                                Column(Modifier.weight(1f).fillMaxHeight()) {
+                                    SearchConditions(state)
+                                    Box(Modifier.weight(1f).fillMaxWidth()) {
+                                        GalleryResults(
                                             state,
+                                            Modifier.fillMaxSize()
+                                                .then(
+                                                    if (pagerVisible && !modal)
+                                                        Modifier.captureBackdrop(resultsBackdrop)
+                                                    else Modifier
+                                                ),
                                             narrow,
-                                            Modifier.align(Alignment.BottomCenter)
-                                                .padding(bottom = Metrics.pageBottom.dp),
                                         )
+                                        if (pagerVisible)
+                                            CompositionLocalProvider(
+                                                LocalBackdrop provides
+                                                    if (modal) null else resultsBackdrop
+                                            ) {
+                                                Pager(
+                                                    state,
+                                                    narrow,
+                                                    Modifier.align(Alignment.BottomCenter)
+                                                        .padding(bottom = Metrics.pageBottom.dp),
+                                                )
+                                            }
                                     }
+                                }
+                                if (tagsOpen) TagRail(state)
                             }
                         }
                         if (split)
@@ -161,13 +170,14 @@ fun GalleryApp(state: GalleryState, width: Int, height: Int) {
                     },
             ) {
                 ModalLayer("导航", { state.drawer = false }, active = state.panel.isEmpty()) {
-                    Sidebar(state, Modifier.width(240.dp).fillMaxHeight(), true)
+                    Sidebar(state, Modifier.width(Metrics.sidebar.dp).fillMaxHeight(), true)
                 }
             }
-            if (state.people.error.isNotEmpty() && state.panel.isEmpty() && state.viewer == null) {
+            val message = state.notice.ifEmpty { state.people.error }
+            if (message.isNotEmpty() && state.panel.isEmpty() && state.viewer == null) {
                 Box(Modifier.align(Alignment.BottomCenter).padding(bottom = 72.dp)) {
                     GlassSurface(Modifier.padding(12.dp)) {
-                        Label(state.people.error, Modifier.padding(12.dp), color = p.error)
+                        Label(message, Modifier.padding(12.dp), color = p.error)
                     }
                 }
             }
@@ -198,5 +208,8 @@ fun GalleryApp(state: GalleryState, width: Int, height: Int) {
                 }
         }
     }
-    LaunchedEffect(width) { if (width < 1280 || coarsePointer()) state.viewer?.split = false }
+    LaunchedEffect(width) {
+        if (width < 1280 || coarsePointer()) state.viewer?.split = false
+        if (!narrow) state.drawer = false
+    }
 }

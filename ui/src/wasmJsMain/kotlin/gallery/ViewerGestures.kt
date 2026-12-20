@@ -21,33 +21,39 @@ internal fun Modifier.viewerGestures(
             var tap: Job? = null
             coroutineScope {
                 awaitEachGesture {
-                    val down = awaitFirstDown(requireUnconsumed = false)
+                    val down = awaitWebPress(requireUnconsumed = false)
                     val start = down.position
                     var end = start
                     var multi = false
                     var moved = false
                     state.dragging = true
-                    do {
-                        val event = awaitPointerEvent()
-                        multi = multi || event.changes.count { it.pressed } > 1
-                        val change = event.changes.first()
-                        end = change.position
-                        moved = moved || (end - start).getDistance() > viewConfiguration.touchSlop
-                        if (multi) {
-                            state.setScale(
-                                state.zoom * event.calculateZoom(),
-                                event.calculateCentroid() -
-                                    Offset(size.width / 2f, size.height / 2f),
-                            )
-                            state.move(event.calculatePan())
-                            event.changes.forEach { it.consume() }
-                        } else if (moved) {
-                            if (state.zoom > 1.01f)
-                                state.move(change.position - change.previousPosition)
-                            event.changes.forEach { it.consume() }
-                        }
-                    } while (event.changes.any { it.pressed })
-                    state.dragging = false
+                    try {
+                        do {
+                            val event = awaitPointerEvent()
+                            multi = multi || event.changes.count { it.pressed } > 1
+                            val change =
+                                event.changes.firstOrNull { it.id == down.id }
+                                    ?: event.changes.first()
+                            end = change.position
+                            moved =
+                                moved || (end - start).getDistance() > viewConfiguration.touchSlop
+                            if (multi) {
+                                state.setScale(
+                                    state.zoom * event.calculateZoom(),
+                                    event.calculateCentroid() -
+                                        Offset(size.width / 2f, size.height / 2f),
+                                )
+                                state.move(event.calculatePan())
+                                event.changes.forEach { it.consume() }
+                            } else if (moved) {
+                                if (state.zoom > 1.01f)
+                                    state.move(change.position - change.previousPosition)
+                                event.changes.forEach { it.consume() }
+                            }
+                        } while (event.changes.any { it.pressed })
+                    } finally {
+                        state.dragging = false
+                    }
                     if (!multi && moved) {
                         val delta = end - start
                         if (

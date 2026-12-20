@@ -100,17 +100,13 @@ func sortMedia(rows []Row) {
 var presentation = mediaorder.Role
 var coverRank = mediaorder.CoverRank
 
-func sortCover(rows []Row, mediaType string, previews bool) {
-	preferred := "image"
-	if mediaType == "video" {
-		preferred = "video"
-	}
+func sortCover(rows []Row, previews bool) {
 	slices.SortStableFunc(rows, func(a, b Row) int {
 		ai, bi := 1, 1
-		if a["filesystem_media_type"] == preferred {
+		if a["filesystem_media_type"] == "image" {
 			ai = 0
 		}
-		if b["filesystem_media_type"] == preferred {
+		if b["filesystem_media_type"] == "image" {
 			bi = 0
 		}
 		if ai != bi {

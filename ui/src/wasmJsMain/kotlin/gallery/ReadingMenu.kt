@@ -58,7 +58,7 @@ fun PersonalDetails(state: ViewerState) {
     var tag by remember(work.stableId) { mutableStateOf("") }
     var adding by remember(work.stableId) { mutableStateOf(false) }
     Rule()
-    Label("我的", color = LocalPalette.current.faint, size = 11)
+    Label("我的评分与标签", color = LocalPalette.current.muted, size = 12, bold = true)
     Stars(work.personal?.rating ?: 0) {
         people.perform { people.change(work, "rating", number = it) }
     }
@@ -74,7 +74,7 @@ fun PersonalDetails(state: ViewerState) {
                 }
             }
         }
-        if (!adding) Action("＋", description = "添加我的标签") { adding = true }
+        if (!adding) Action("添加我的标签") { adding = true }
     }
     if (adding) {
         fun add() {

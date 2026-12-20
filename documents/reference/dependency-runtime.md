@@ -7,6 +7,7 @@
 | Go、modernc SQLite、x/sys、x/text、x/net | 业务、数据库、原生核验及文本/Host 归一化；无法构建时不能以旧后端回退 |
 | Gorilla WebSocket、go-winio | 状态事件、本机管道；不放宽来源或所有权检查 |
 | Kotlin、Compose UI/Foundation、Skiko/Skia | 两端 WasmJS、输入、语义和绘制；需要支持 WasmGC 的浏览器 |
+| Miuix UI | 两端共用主题和通用控件，版本在 UI 版本目录。字体适配单独维护，见[上游记录](upstream-miuix_webfont.md) |
 | Tauri、Rust、MSVC、WebView2 | Windows 桌面窗口、托盘和系统对话框；不能用进程名替代 Go 身份核验 |
 | Tauri Single Instance 官方插件 | 同一实例重复启动时唤回已有管理窗口；以实例身份分组，不替代 Go 所有权检查。来源：[官方文档](https://v2.tauri.app/plugin/single-instance/) |
 | JDK 17、Gradle Wrapper | 构建 Kotlin；工具与缓存不进入产品目录 |

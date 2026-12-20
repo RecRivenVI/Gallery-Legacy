@@ -91,7 +91,7 @@ func (v *View) Page(kind string, params url.Values, revision *int64) (Row, error
 	}
 	var items []Row
 	if kind == "works" {
-		items, err = v.Works(ids, q.MediaType)
+		items, err = v.Works(ids)
 	} else if kind == "authors" {
 		items, err = v.Authors(ids)
 	} else {

@@ -24,15 +24,30 @@ import kotlinx.serialization.json.*
 internal fun ViewerDetails(state: ViewerState) {
     val p = LocalPalette.current
     Column(
-        Modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(16.dp),
+        Modifier.fillMaxSize()
+            .verticalScroll(key(state.work.stableId) { rememberScrollState() })
+            .padding(16.dp),
         verticalArrangement = Arrangement.spacedBy(12.dp),
     ) {
-        SelectionContainer { Label(title(state.work), size = 16, bold = true) }
-        if (author(state.work).isNotEmpty())
-            Action(author(state.work)) {
-                val path = state.work.stableId.substringBeforeLast('/')
-                state.gallery.navigate(state.gallery.route.copy(path = path, page = 1))
+        SelectionContainer { Label(title(state.work), size = 18, bold = true) }
+        if (state.work.authorId.isNotEmpty() && author(state.work).isNotEmpty()) {
+            val name = author(state.work)
+            Row(
+                Modifier.fillMaxWidth()
+                    .keyboardFocus()
+                    .clickable(role = Role.Button) {
+                        val path = state.work.stableId.substringBeforeLast('/')
+                        state.gallery.navigate(Route(path, pageSize = state.gallery.route.pageSize))
+                    }
+                    .padding(vertical = 4.dp),
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.spacedBy(8.dp),
+            ) {
+                if (!state.gallery.hideAvatars) AuthorMark(name, 28)
+                Label(name, Modifier.weight(1f), size = 14, bold = true, maxLines = 2)
+                Fluent("right", color = p.muted, size = 14)
             }
+        }
         Label(
             listOf(
                     state.work.platformId,
@@ -44,16 +59,24 @@ internal fun ViewerDetails(state: ViewerState) {
                 )
                 .filter { it.isNotEmpty() }
                 .joinToString(" · "),
-            color = p.faint,
-            size = 11,
+            color = p.muted,
+            size = 12,
         )
         if (!state.work.stableId.startsWith("/f/"))
-            Action("查看全部 ${state.media.size} 页") {
+            Action(
+                "查看全部 ${state.media.size} 页",
+                modifier = Modifier.fillMaxWidth().background(p.tint, GalleryShape(10.dp)),
+                centered = true,
+            ) {
                 state.gallery.navigate(
-                    state.gallery.route.copy(path = state.work.stableId, page = 1)
+                    Route(state.work.stableId, pageSize = state.gallery.route.pageSize)
                 )
             }
-        Tags(state.work.tags, state.gallery, false, wrap = true)
+        if (state.work.tags.isNotEmpty()) {
+            Rule()
+            Label("作品标签", bold = true, color = p.muted, size = 12)
+            Tags(state.work.tags, state.gallery, false, wrap = true)
+        }
         PersonalDetails(state)
         state.work.details?.let { details ->
             if (details.seriesId.isNotEmpty())
@@ -62,17 +85,13 @@ internal fun ViewerDetails(state: ViewerState) {
                         Route(
                             "/@all/" + encode(state.work.platformId),
                             sort = "date_asc",
+                            pageSize = state.gallery.route.pageSize,
                             filters = mapOf("series" to details.seriesId),
                         )
                     )
                 }
         }
         WorkFacts(state.work)
-        Action(decode(state.work.stableId)) {
-            state.copy(decode(state.work.stableId), "已复制位置")
-        }
-        if (state.work.sourceUrl.orEmpty().isNotEmpty())
-            Action("来源链接") { openLink(state.work.sourceUrl.orEmpty()) }
         val source = state.work.description ?: TextSourceWire()
         val description = if (source.format == "html") plainHtml(source.text) else source.text
         if (description.isNotEmpty()) {
@@ -96,16 +115,27 @@ internal fun ViewerDetails(state: ViewerState) {
             else
                 Action(label) {
                     state.gallery.navigate(
-                        state.gallery.route.copy(path = relation.targetPath, page = 1)
+                        Route(relation.targetPath, pageSize = state.gallery.route.pageSize)
                     )
                 }
         }
         Rule()
-        Action("设为背景") {
-            state.current?.let {
-                state.gallery.setBackground(state.work, it)
+        FlowRow(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+            if (!state.work.sourceUrl.isNullOrEmpty())
+                Action("来源链接", icon = "link") { openLink(state.work.sourceUrl.orEmpty()) }
+            Action("设为背景") {
+                state.current?.let { state.gallery.setBackground(state.work, it) }
             }
         }
+        var showPath by remember(state.work.stableId) { mutableStateOf(false) }
+        Row(verticalAlignment = Alignment.CenterVertically) {
+            Action(if (showPath) "收起位置" else "查看位置") { showPath = !showPath }
+            Action("复制位置") { state.copy(decode(state.work.stableId), "已复制位置") }
+        }
+        if (showPath)
+            SelectionContainer {
+                Label(decode(state.work.stableId), color = p.muted, size = 12)
+            }
     }
 }
 
@@ -143,10 +173,12 @@ private fun WorkFacts(work: WorkSummaryWire) {
 private fun LinkedDescription(text: String) {
     val fonts = LocalFonts.current
     val palette = LocalPalette.current
-    LaunchedEffect(text) { fonts?.ensure(text) }
+    val content =
+        if (fonts == null) androidx.compose.ui.text.AnnotatedString(text)
+        else fonts.label(text) ?: return
     val annotated =
         androidx.compose.ui.text.buildAnnotatedString {
-            append(fonts?.annotated(text) ?: androidx.compose.ui.text.AnnotatedString(text))
+            append(content)
             Regex("""https?://[^\s]+""").findAll(text).forEach { match ->
                 addLink(
                     androidx.compose.ui.text.LinkAnnotation.Clickable(

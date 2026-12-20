@@ -425,6 +425,30 @@
           "goType": "any"
         },
         {
+          "name": "format",
+          "go": "Format",
+          "type": "string",
+          "default": ""
+        },
+        {
+          "name": "ugoiraUrl",
+          "go": "UgoiraURL",
+          "type": "string",
+          "default": ""
+        },
+        {
+          "name": "fallbackUrl",
+          "go": "FallbackURL",
+          "type": "string",
+          "default": ""
+        },
+        {
+          "name": "fallbackRelativePath",
+          "go": "FallbackRelativePath",
+          "type": "string",
+          "default": ""
+        },
+        {
           "name": "url",
           "go": "URL",
           "type": "string"
@@ -620,6 +644,11 @@
         {
           "name": "images",
           "go": "Images",
+          "type": "long"
+        },
+        {
+          "name": "animations",
+          "go": "Animations",
           "type": "long"
         },
         {

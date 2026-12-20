@@ -87,7 +87,7 @@ func (b *Browser) Search(ctx context.Context, root, relative, query string, o Op
 					}
 					continue
 				}
-				kind := library.MediaKind(filepath.Ext(entry.Name()))
+				kind := library.PresentationKind(filepath.Ext(entry.Name()))
 				isDir := found.Info.IsDir()
 				if (isDir || found.Info.Mode().IsRegular() && kind != "" && (o.Filter == "all" || o.Filter == kind)) && strings.Contains(lower.String(norm.NFKC.String(child)), term) {
 					if isDir {

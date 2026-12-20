@@ -10,23 +10,59 @@ class GalleryFilters(private val gallery: GalleryState) {
     var parsedPlatforms by mutableStateOf<List<String>>(emptyList())
     private var committedPlatforms by mutableStateOf<List<String>>(emptyList())
     private var optionJob: Job? = null
+    private var advancedJob: Job? = null
+    var readingQuery by mutableStateOf(false)
+        private set
+
+    var optionsError by mutableStateOf("")
+        private set
+
+    private var optionsRequest: Map<String, String>? = null
     var fields by mutableStateOf<Map<String, String>>(emptyMap())
     var suggestions by mutableStateOf<List<String>>(emptyList())
     var suggestionIndex by mutableIntStateOf(0)
     var options by mutableStateOf(AvailableFiltersWire())
     private var parseJob: Job? = null
     private var pushed = false
+    private var requestedText: String? = null
+    private var parsed: SearchParseWire? = null
+    private var committedQuery: String? = null
+
+    fun commit(text: String) {
+        if (committedQuery != text) {
+            committedQuery = text
+            committedPlatforms = emptyList()
+            routeTerms = emptyList()
+        }
+        if (gallery.route.kind in listOf("files", "pages")) {
+            parse("")
+            return
+        }
+        parse(text)
+        parsed?.let {
+            committedPlatforms = it.platforms
+            routeTerms = it.terms
+        }
+    }
+
     val count
         get() =
-            gallery.route.filters
-                .filterKeys { it !in listOf("platforms", "series", "linkedAuthor") }
-                .values
-                .count { it.isNotEmpty() && it != "all" } +
-                if (gallery.route.tag.isEmpty()) 0 else 1
+            gallery.route.filters.entries.sumOf { (name, value) ->
+                when {
+                    name in listOf("platforms", "series", "linkedAuthor") ||
+                        value.isEmpty() ||
+                        value == "all" -> 0
+                    name in listOf("includeTags", "excludeTags", "myTags") -> tagValues(value).size
+                    else -> 1
+                }
+            } + if (gallery.route.tag.isEmpty()) 0 else 1
 
     val selectedPlatforms
         get() = committedPlatforms.ifEmpty {
-            gallery.route.filters["platforms"]?.split(',')?.filter { it.isNotEmpty() }
+            gallery.route.filters["platforms"]
+                ?.split(',')
+                ?.filter { it in platforms }
+                ?.takeIf { it.isNotEmpty() }
                 ?: listOf(decode(gallery.route.platform).takeIf { it in platforms } ?: "pixiv")
         }
 
@@ -37,16 +73,28 @@ class GalleryFilters(private val gallery: GalleryState) {
                 gallery.route.filters.containsKey("linkedAuthor")
 
     fun parse(text: String) {
+        if (text == requestedText) return
+        requestedText = text
         parseJob?.cancel()
+        parsed = null
+        suggestions = emptyList()
+        if (text.isBlank() || gallery.route.kind in listOf("files", "pages")) {
+            terms = emptyList()
+            parsedPlatforms = emptyList()
+            return
+        }
         parseJob =
             gallery.scope.launch {
                 try {
                     val value = readApi<SearchParseWire>("search-parse", mapOf("q" to text))
+                    ensureActive()
+                    parsed = value
                     terms = value.terms
                     parsedPlatforms = value.platforms
                     if (text == gallery.route.query) {
                         committedPlatforms = value.platforms
                         routeTerms = value.terms
+                        if (gallery.panel in listOf("sort", "filters")) loadOptions()
                     }
                     val tail = text.substringAfterLast(' ')
                     val prefix = tail.substringBefore(':').substringBefore('：')
@@ -80,7 +128,9 @@ class GalleryFilters(private val gallery: GalleryState) {
                     throw e
                 } catch (e: Exception) {
                     suggestions = emptyList()
-                    gallery.error = e.message.orEmpty()
+                    requestedText = null
+                    // The results request reports errors. A failed suggestion must not hide the
+                    // grid.
                 }
             }
     }
@@ -96,119 +146,143 @@ class GalleryFilters(private val gallery: GalleryState) {
     }
 
     fun remove(term: SearchTermWire) {
-        gallery.search.draft(removeSearchTerm(gallery.search.text, term))
-        gallery.search.submit(force = true)
+        val route = gallery.route
+        val next = route.copy(query = removeSearchTerm(route.query, term), page = 1)
+        gallery.navigate(next.withSearchScope(routeTerms - term))
     }
 
     fun openAdvanced() {
         gallery.search.pause()
-        gallery.scope.launch {
-            try {
-                val parsed =
-                    readApi<SearchParseWire>("search-parse", mapOf("q" to gallery.search.text))
-                terms = parsed.terms
-                fields =
-                    terms
-                        .filter { it.field != "platform" }
-                        .groupBy {
-                            if (it.exclude && it.field != "any") "raw"
-                            else if (it.exclude) "exclude" else it.field
-                        }
-                        .mapValues { (key, values) ->
-                            values.joinToString(" ") {
-                                if (key == "raw") it.raw else searchValue(it.value)
+        gallery.panel = "advanced"
+        val current = gallery.search.text
+        requestedText = null
+        parseJob?.cancel()
+        advancedJob?.cancel()
+        readingQuery = true
+        advancedJob =
+            gallery.scope.launch {
+                try {
+                    val parsed = readApi<SearchParseWire>("search-parse", mapOf("q" to current))
+                    ensureActive()
+                    if (gallery.panel != "advanced") return@launch
+                    terms = parsed.terms
+                    fields =
+                        terms
+                            .filter { it.field != "platform" }
+                            .groupBy {
+                                if (it.exclude && it.field != "any") "raw"
+                                else if (it.exclude) "exclude" else it.field
                             }
-                        }
-                parsedPlatforms = parsed.platforms.ifEmpty { selectedPlatforms }
-                gallery.panel = "advanced"
-            } catch (e: CancellationException) {
-                throw e
-            } catch (e: Exception) {
-                gallery.error = e.message.orEmpty()
+                            .mapValues { (key, values) ->
+                                values.joinToString(" ") {
+                                    if (key == "raw") it.raw else searchValue(it.value)
+                                }
+                            }
+                    parsedPlatforms = parsed.platforms.ifEmpty { selectedPlatforms }
+                } catch (e: CancellationException) {
+                    throw e
+                } catch (e: Exception) {
+                    if (gallery.panel == "advanced") {
+                        gallery.panel = ""
+                        gallery.notifyProblem("无法读取搜索条件，" + humanError(e.message.orEmpty()))
+                    }
+                } finally {
+                    if (isActive) readingQuery = false
+                }
             }
-        }
     }
 
     fun advanced(field: String, value: String) {
         fields = fields + (field to value)
-        gallery.search.draft(advancedQuery(fields, parsedPlatforms))
     }
 
     fun choosePlatforms(values: List<String>) {
         parsedPlatforms = values
-        gallery.search.draft(advancedQuery(fields, values))
     }
 
-    fun loadOptions() {
+    fun applyAdvanced() {
+        if (fields.values.none { it.isNotBlank() } || parsedPlatforms.isEmpty()) return
+        gallery.search.draft(advancedQuery(fields, parsedPlatforms))
+        gallery.search.submit(force = true)
+        gallery.panel = ""
+    }
+
+    fun loadOptions(force: Boolean = false) {
+        val request =
+            if (gallery.route.personalView) emptyMap()
+            else
+                mapOf(
+                    "platform" to selectedPlatforms.first(),
+                    "q" to gallery.route.query,
+                    "platforms" to selectedPlatforms.joinToString(","),
+                )
+        if (!force && request == optionsRequest) return
+        if (request != optionsRequest) options = AvailableFiltersWire()
+        optionsRequest = request
+        optionsError = ""
         optionJob?.cancel()
         optionJob =
             gallery.scope.launch {
                 try {
-                    options =
-                        readApi<AvailableFiltersWire>(
-                            "filter-options",
-                            if (gallery.route.personalView) emptyMap()
-                            else
-                                mapOf(
-                                    "platform" to selectedPlatforms.first(),
-                                    "q" to gallery.route.query,
-                                    "platforms" to selectedPlatforms.joinToString(","),
-                                ),
-                        )
+                    val result = readApi<AvailableFiltersWire>("filter-options", request)
+                    ensureActive()
+                    options = result
                 } catch (e: CancellationException) {
                     throw e
                 } catch (e: Exception) {
-                    gallery.error = e.message.orEmpty()
+                    optionsRequest = null
+                    optionsError = "筛选项加载失败，" + humanError(e.message.orEmpty())
                 }
             }
     }
 
     fun open() {
-        pushed = false
+        beginSession()
         gallery.panel = "filters"
         gallery.loadTags()
-        loadOptions()
+        loadOptions(force = true)
+    }
+
+    fun beginSession() {
+        pushed = false
+    }
+
+    private fun apply(next: Route, terms: List<SearchTermWire> = routeTerms) {
+        if (next == gallery.route) return
+        val panel = gallery.panel in listOf("filters", "tag-tools")
+        gallery.navigate(next.withSearchScope(terms), replace = panel && pushed, keepPanel = panel)
+        pushed = panel
     }
 
     fun set(key: String, value: String) {
         val values = gallery.route.filters.toMutableMap()
         if (value.isEmpty() || value == "all") values.remove(key) else values[key] = value
-        gallery.navigate(
-            gallery.route.copy(filters = values, page = 1),
-            replace = pushed,
-            keepPanel = gallery.panel == "filters",
-        )
-        pushed = true
+        apply(gallery.route.copy(filters = values, page = 1))
     }
 
-    fun cycleTag(label: String) {
-        val includes = tagValues(gallery.route.filters["includeTags"]).toMutableList()
-        val excludes = tagValues(gallery.route.filters["excludeTags"]).toMutableList()
-        if (label in includes) {
-            includes.remove(label)
-            excludes.add(label)
-        } else if (label in excludes) excludes.remove(label) else includes.add(label)
-        val values = gallery.route.filters.toMutableMap()
-        if (includes.isEmpty()) values.remove("includeTags")
-        else values["includeTags"] = tagValue(includes)
-        if (excludes.isEmpty()) values.remove("excludeTags")
-        else values["excludeTags"] = tagValue(excludes)
-        gallery.navigate(
-            gallery.route.copy(filters = values, tag = "", page = 1),
-            replace = pushed,
-            keepPanel = gallery.panel == "filters",
-        )
-        pushed = true
+    fun chooseTag(label: String, choice: TagChoice) {
+        val filtered = routeTerms.filterNot {
+            it.field == "tag" && it.value.trim().equals(label.trim(), true)
+        }
+        apply(gallery.route.withTag(label, choice, routeTerms), filtered)
     }
 
     fun includeTag(label: String) {
-        val values = tagValues(gallery.route.filters["includeTags"]).toMutableSet()
-        values.add(label)
-        set("includeTags", tagValue(values))
+        if (gallery.route.kind == "pages") {
+            gallery.navigate(
+                Route(
+                    "/@all/" + gallery.route.platform,
+                    tag = label,
+                    pageSize = gallery.route.pageSize,
+                )
+            )
+        } else if (gallery.route.tagChoices(routeTerms).choiceFor(label) != TagChoice.Include) {
+            chooseTag(label, TagChoice.Include)
+        }
     }
 
     fun clear() {
-        gallery.navigate(
+        apply(
             gallery.route.copy(
                 filters =
                     gallery.route.filters.filterKeys {
@@ -216,11 +290,8 @@ class GalleryFilters(private val gallery: GalleryState) {
                     },
                 tag = "",
                 page = 1,
-            ),
-            replace = pushed,
-            keepPanel = gallery.panel == "filters",
+            )
         )
-        pushed = true
     }
 }
 

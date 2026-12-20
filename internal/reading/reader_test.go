@@ -78,7 +78,7 @@ func TestNodeReaderDifferential(t *testing.T) {
 				case "platformStats":
 					return v.PlatformStats()
 				case "works":
-					return v.Works(ids, c.MediaType)
+					return v.Works(ids)
 				case "work":
 					return v.Work(itemID)
 				case "authors":

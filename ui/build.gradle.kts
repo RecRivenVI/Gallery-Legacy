@@ -83,6 +83,7 @@ kotlin {
             implementation(libs.compose.foundation)
             implementation(libs.compose.animation)
             implementation(libs.compose.resources)
+            implementation(libs.miuix.ui)
         }
     }
 }

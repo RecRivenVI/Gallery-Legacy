@@ -18,22 +18,31 @@ import kotlinx.coroutines.*
 import kotlinx.coroutines.sync.Semaphore
 import kotlinx.coroutines.sync.withPermit
 import org.jetbrains.skia.Image as SkiaImage
+import org.jetbrains.skia.impl.use
 
 private val imageQueue = Semaphore(6)
 
-private class CachedImage(
-    val image: SkiaImage,
-    val width: Int,
-    val height: Int,
-    val animated: Boolean,
-    val durationMs: Long,
-) {
-    val bitmap = image.toComposeImageBitmap()
-    val bytes = image.width.toLong() * image.height * 4
+// Browser responses arrive in bursts. Give the first two images straight to
+// Skia and yield a frame before starting more decodes on the UI thread.
+// Cache hits bypass both limits. Cancelled waiters never hold a permit.
+private val decodeStarts = Semaphore(2)
+
+// Web Compose materializes a separate Skia bitmap. The encoded Image can be
+// released right after decoding. The bitmap belongs to the cache until the
+// last composition (including a card in its exit animation) releases it.
+private class CachedImage(payload: BrowserImagePayload) {
+    val bitmap = SkiaImage.makeFromEncoded(payload.encodedBytes()).use { it.toComposeImageBitmap() }
+    val width = payload.width
+    val height = payload.height
+    val animated = payload.animated
+    val durationMs = payload.durationMs.toLong()
+    val bytes = bitmap.width.toLong() * bitmap.height * 4
     var references = 0
 }
 
+private const val cacheBudget = 96L * 1024 * 1024
 private val imageCache = LinkedHashMap<String, CachedImage>()
+private var cachedBytes = 0L
 
 private class ImageLoad(val deferred: Deferred<CachedImage>, var waiters: Int = 0)
 
@@ -41,69 +50,99 @@ private val imageLoads = mutableMapOf<String, ImageLoad>()
 private val imageScope = CoroutineScope(SupervisorJob() + Dispatchers.Main)
 
 private fun trimImages() {
-    var bytes = imageCache.values.sumOf { it.bytes }
+    if (cachedBytes <= cacheBudget) return
     val iterator = imageCache.iterator()
-    while (bytes > 96L * 1024 * 1024 && iterator.hasNext()) {
+    while (cachedBytes > cacheBudget && iterator.hasNext()) {
         val row = iterator.next()
-        if (row.value.references == 0) {
-            bytes -= row.value.bytes
-            row.value.image.close()
+        if (row.value.references == 0 && row.key !in imageLoads) {
+            cachedBytes -= row.value.bytes
+            row.value.bitmap.asSkiaBitmap().close()
             iterator.remove()
         }
     }
 }
 
+private fun retainIfCached(url: String): CachedImage? {
+    val image = imageCache.remove(url) ?: return null
+    image.references++
+    imageCache[url] = image
+    return image
+}
+
+private fun CachedImage.release() {
+    references--
+    trimImages()
+}
+
 private suspend fun acquireImage(url: String, nearby: Boolean = false): CachedImage {
-    val cached =
-        imageCache[url]
-            ?: imageLoads
-                .getOrPut(url) {
-                    ImageLoad(
-                        imageScope.async {
-                            try {
-                                imageQueue.withPermit {
-                                    val payload =
-                                        imagePayload(url + if (nearby) "&priority=nearby" else "")
-                                    CachedImage(
-                                            SkiaImage.makeFromEncoded(payload.encodedBytes()),
-                                            payload.width,
-                                            payload.height,
-                                            payload.animated,
-                                            payload.durationMs.toLong(),
-                                        )
-                                        .also {
-                                            imageCache[url] = it
-                                        }
-                                }
-                            } finally {
-                                imageLoads.remove(url)
-                                imageScope.launch {
-                                    yield()
-                                    trimImages()
-                                }
-                            }
+    retainIfCached(url)?.let {
+        return it
+    }
+    val load =
+        imageLoads.getOrPut(url) {
+            ImageLoad(
+                imageScope.async(start = CoroutineStart.LAZY) {
+                    imageQueue.withPermit {
+                        val suffix =
+                            if (!nearby) ""
+                            else if ('?' in url) "&priority=nearby" else "?priority=nearby"
+                        val payload = imagePayload(url + suffix)
+                        decodeStarts.acquire()
+                        onNextBrowserFrame { decodeStarts.release() }
+                        ensureActive()
+                        CachedImage(payload).also {
+                            imageCache[url] = it
+                            cachedBytes += it.bytes
                         }
-                    )
-                }
-                .let { load ->
-                    load.waiters++
-                    try {
-                        load.deferred.await()
-                    } finally {
-                        load.waiters--
-                        if (load.waiters == 0 && !load.deferred.isCompleted) load.deferred.cancel()
                     }
                 }
-    cached.references++
-    trimImages()
-    return cached
+            )
+        }
+    load.waiters++
+    try {
+        return load.deferred.await().also { it.references++ }
+    } finally {
+        if (--load.waiters == 0) {
+            imageLoads.remove(url)
+            if (!load.deferred.isCompleted) load.deferred.cancel()
+            trimImages()
+        }
+    }
 }
 
 suspend fun prefetchImage(url: String) {
-    if (url.isEmpty()) return
-    val image = acquireImage(url, true)
-    image.references--
-    trimImages()
+    if (url.isNotEmpty()) acquireImage(url, true).release()
+}
+
+// A remembered lease pins a cache hit even between composition and the
+// launch of the effect. Abandoned compositions must drop their pins too.
+private class ImageLease(val url: String) : RememberObserver {
+    var current by mutableStateOf(retainIfCached(url))
+        private set
+
+    private var disposed = false
+
+    suspend fun load(): CachedImage? {
+        current?.let {
+            return it
+        }
+        val result = acquireImage(url)
+        if (disposed) {
+            result.release()
+            return null
+        }
+        current = result
+        return result
+    }
+
+    override fun onRemembered() = Unit
+
+    override fun onForgotten() {
+        if (!disposed) current?.release()
+        disposed = true
+    }
+
+    override fun onAbandoned() = onForgotten()
 }
 
 @Composable
@@ -163,37 +202,30 @@ fun MediaImage(
     onDuration: ((Long) -> Unit)? = null,
     draw: (DrawScope.(ImageBitmap) -> Unit)? = null,
 ) {
-    var bitmap by remember(url) { mutableStateOf<ImageBitmap?>(imageCache[url]?.bitmap) }
+    val lease = remember(url) { ImageLease(url) }
+    var attempt by remember(url) { mutableIntStateOf(0) }
     var failed by remember(url) { mutableStateOf(false) }
     val loadedCallback by rememberUpdatedState(onLoaded)
     val errorCallback by rememberUpdatedState(onError)
     val sizeCallback by rememberUpdatedState(onSize)
     val infoCallback by rememberUpdatedState(onInfo)
     val durationCallback by rememberUpdatedState(onDuration)
-    LaunchedEffect(url) {
+    LaunchedEffect(lease, attempt) {
         if (url.isEmpty()) return@LaunchedEffect
-        var image: CachedImage? = null
         try {
-            image = acquireImage(url)
+            val image = lease.load() ?: return@LaunchedEffect
             durationCallback?.invoke(image.durationMs)
-            bitmap = image.bitmap
             if (image.width > 0) infoCallback?.invoke(image.width, image.height, image.animated)
             sizeCallback?.invoke(image.bitmap.width, image.bitmap.height)
             loadedCallback?.invoke()
-            awaitCancellation()
         } catch (e: CancellationException) {
             throw e
         } catch (_: Exception) {
             failed = true
             errorCallback?.invoke()
-        } finally {
-            image?.let {
-                it.references--
-                trimImages()
-            }
         }
     }
-    val value = bitmap
+    val value = lease.current?.bitmap
     if (value != null) {
         if (draw != null) Canvas(modifier) { draw(value) }
         else
@@ -211,7 +243,7 @@ fun MediaImage(
                 Box(
                     Modifier.fillMaxSize().clickable {
                         failed = false
-                        imageLoads.remove(url)
+                        attempt++
                     },
                     contentAlignment = androidx.compose.ui.Alignment.Center,
                 ) {

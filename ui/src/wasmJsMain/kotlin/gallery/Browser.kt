@@ -68,6 +68,9 @@ internal suspend fun imagePayload(url: String): BrowserImagePayload {
     }
 }
 
+@JsFun("callback=>{requestAnimationFrame(()=>callback())}")
+internal external fun onNextBrowserFrame(callback: () -> Unit)
+
 @JsFun(
     "(method,input)=>globalThis.__TAURI_INTERNALS__.invoke('host_call',{method,input:JSON.parse(input)}).then(v=>JSON.stringify({ok:true,value:v}),e=>JSON.stringify({ok:false,error:String(e?.message||e)}))"
 )
@@ -91,7 +94,17 @@ external fun parseParameters(s: String): String
 external fun writeHash(hash: String, replace: Boolean)
 
 @JsFun(
-    "(callback)=>{const f=()=>callback(location.hash);addEventListener('popstate',f);addEventListener('hashchange',f);return ()=>{removeEventListener('popstate',f);removeEventListener('hashchange',f)}}"
+    """callback=>{
+        let viaPop=null;
+        const pop=()=>{viaPop=location.href;callback(location.hash)};
+        const hash=e=>{
+            if(e.newURL!==viaPop && e.newURL===location.href) callback(location.hash);
+            viaPop=null;
+        };
+        addEventListener('popstate',pop);
+        addEventListener('hashchange',hash);
+        return ()=>{removeEventListener('popstate',pop);removeEventListener('hashchange',hash)};
+    }"""
 )
 external fun listenHistory(callback: (String) -> Unit): () -> Unit
 
@@ -109,6 +122,37 @@ external fun listenSearchShortcut(callback: () -> Unit): () -> Unit
     "()=>{let e=document.activeElement;while(e?.shadowRoot?.activeElement)e=e.shadowRoot.activeElement;return !!e&&(e.tagName==='INPUT'||e.tagName==='TEXTAREA'||e.isContentEditable)}"
 )
 external fun editingText(): Boolean
+
+// A pasted viewer link has no preceding pointer press to focus the Compose
+// viewport. Do not steal focus from a text field or the native video controls.
+@JsFun(
+    """()=>{
+  if (document.activeElement !== document.body) return;
+  for (const host of document.body.querySelectorAll('*')) {
+    const canvas = host.shadowRoot?.querySelector('canvas');
+    if (canvas) { canvas.focus({preventScroll:true}); return; }
+  }
+}"""
+)
+internal external fun focusViewerCanvas()
+
+// The native image already claims its gestures. During a crossfade, in the
+// margins or before decode, the same gesture can land on a Compose canvas.
+// Without the same policy the browser can cancel the next swipe to pan.
+@JsFun(
+    """() => {
+  const list = []
+  for (const host of document.body.querySelectorAll('*')) {
+    const canvas = host.shadowRoot?.querySelector('canvas')
+    if (!canvas) continue
+    const prior = canvas.style.touchAction
+    canvas.style.touchAction = 'none'
+    list.push(() => { canvas.style.touchAction = prior })
+  }
+  return () => list.forEach(release => release())
+}"""
+)
+internal external fun claimViewerGestures(): () -> Unit
 
 @JsFun("()=>innerWidth") external fun browserWidth(): Int
 

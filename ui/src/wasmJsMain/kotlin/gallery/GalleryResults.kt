@@ -90,8 +90,16 @@ fun GalleryResults(state: GalleryState, modifier: Modifier, narrow: Boolean) {
                     }
             }
         }
-        run {
-            val scroll = rememberLazyGridState()
+        val switched = state.loading && state.loadedRoute != state.route
+        var slowSwitch by remember { mutableStateOf(false) }
+        LaunchedEffect(switched) {
+            if (switched) delay(110)
+            slowSwitch = switched
+        }
+        val awaitingScope = state.loadedRoute == null || (switched && slowSwitch)
+        key(state.route.path, awaitingScope) {
+            val start = remember { if (awaitingScope) 0 to 0 else state.history.position() }
+            val scroll = rememberLazyGridState(start.first, start.second)
             val list = state.size == 0
             val displayedRoute = state.loadedRoute ?: state.route
             val arrival =
@@ -101,9 +109,20 @@ fun GalleryResults(state: GalleryState, modifier: Modifier, narrow: Boolean) {
                     if (state.loading) 0 else state.pageDirection,
                     state.reduceMotion,
                 )
-            LaunchedEffect(displayedRoute) {
-                if (scroll.firstVisibleItemIndex != 0 || scroll.firstVisibleItemScrollOffset != 0)
-                    scroll.scrollToItem(0)
+            DisposableEffect(scroll) {
+                state.history.grid = scroll
+                onDispose { if (state.history.grid === scroll) state.history.grid = null }
+            }
+            // Preserve the position for browser Back *and* Forward, even
+            // when no in-app navigation button was pressed before leaving.
+            LaunchedEffect(scroll) {
+                snapshotFlow { scroll.isScrollInProgress }
+                    .collectLatest { moving ->
+                        if (!moving) {
+                            delay(160)
+                            if (state.history.grid === scroll) state.history.savePosition()
+                        }
+                    }
             }
             LaunchedEffect(state.viewer?.work?.stableId, state.viewer?.page, state.items) {
                 val viewer = state.viewer ?: return@LaunchedEffect
@@ -135,19 +154,20 @@ fun GalleryResults(state: GalleryState, modifier: Modifier, narrow: Boolean) {
                 state = scroll,
                 contentPadding =
                     PaddingValues(
-                        start = 16.dp,
-                        end = 16.dp,
-                        top = 16.dp,
+                        start = if (maxWidth < 570.dp) 12.dp else 22.dp,
+                        end = if (maxWidth < 570.dp) 12.dp else 22.dp,
+                        top = if (narrow) 10.dp else 16.dp,
                         bottom = if (list || state.totalPages > 1) 80.dp else 16.dp,
                     ),
-                horizontalArrangement = Arrangement.spacedBy(8.dp),
-                verticalArrangement = Arrangement.spacedBy(if (list) 8.dp else 16.dp),
+                horizontalArrangement = Arrangement.spacedBy(if (narrow) 10.dp else 16.dp),
+                verticalArrangement =
+                    Arrangement.spacedBy(if (list) 6.dp else if (narrow) 12.dp else 20.dp),
             ) {
-                if (!showEmpty && displayedRoute.kind == "author")
+                if (!showEmpty && !awaitingScope && displayedRoute.kind == "author")
                     item(key = "author-heading", span = { GridItemSpan(maxLineSpan) }) {
                         AuthorHeader(state)
                     }
-                if (!showEmpty && state.items.isNotEmpty()) {
+                if (!showEmpty && !awaitingScope && state.items.isNotEmpty()) {
                     resultCards(state, list, displayedRoute.kind, arrival)
                 } else if (state.loading) {
                     items(if (list) 12 else 24) {
@@ -172,7 +192,7 @@ fun GalleryResults(state: GalleryState, modifier: Modifier, narrow: Boolean) {
                     .collectLatest { nearEnd ->
                         if (nearEnd && !prefetched) {
                             delay(180)
-                            state.prefetchNext()
+                            state.rows.prefetch()
                             prefetched = true
                         }
                     }

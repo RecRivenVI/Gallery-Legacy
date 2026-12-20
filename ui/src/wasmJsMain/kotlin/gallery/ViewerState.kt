@@ -267,7 +267,14 @@ class ViewerState(
                     ) {
                         val next = gallery.route.copy(page = gallery.route.page + delta)
                         gallery.navigate(next, replace = true, closeViewer = false)
-                        while (gallery.loading) delay(10)
+                        gallery.awaitResults()
+                        if (
+                            closing ||
+                                gallery.viewer !== this@ViewerState ||
+                                gallery.loadedRoute != next ||
+                                gallery.error.isNotEmpty()
+                        )
+                            return@launch
                         item =
                             if (delta > 0) gallery.items.firstOrNull()
                             else gallery.items.lastOrNull()
@@ -277,6 +284,7 @@ class ViewerState(
                             if (item.isFile) item.work.copy(media = listOfNotNull(item.cover))
                             else resolveWork(item.stableId)
                         ensureActive()
+                        if (closing || gallery.viewer !== this@ViewerState) return@launch
                         changeWork(
                             next,
                             if (delta < 0) (visibleMedia(next).size - 1).coerceAtLeast(0) else 0,
@@ -292,15 +300,19 @@ class ViewerState(
     }
 
     fun updateLink() {
-        writeHash(
-            routeHash(gallery.route) + "&view=" + encode(work.stableId) + "&index=" + page,
-            true,
-        )
+        if (!closing && gallery.viewer === this) gallery.history.show(work, page, replace = true)
     }
 
-    fun close() {
+    fun close() = beginClose(fromBrowser = false)
+
+    internal fun beginClose(fromBrowser: Boolean) {
+        if (closing || gallery.viewer !== this) return
+        gallery.cancelPendingOpen()
+        workJob?.cancel()
+        neighborJob?.cancel()
         videoPlayback?.activate(false)
         closing = true
+        if (!fromBrowser) gallery.history.close()
     }
 
     internal fun dismiss() {

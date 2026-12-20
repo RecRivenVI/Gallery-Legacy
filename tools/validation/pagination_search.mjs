@@ -130,15 +130,31 @@ try {
     await page.waitForLoadState("networkidle");
     const bounds = await pager().boundingBox();
     assert.equal(bounds.height, 42);
+    // Center relative to the actual gallery column, independent of rail width.
+    const cards = page.getByRole("button", { name: /^Abstract Study/ });
+    await cards.first().waitFor();
+    const center = await cards.evaluateAll((nodes) => {
+      const visible = nodes
+        .map((node) => node.getBoundingClientRect())
+        .filter((box) => box.width && box.height);
+      return (
+        (Math.min(...visible.map((b) => b.left)) +
+          Math.max(...visible.map((b) => b.right))) /
+        2
+      );
+    });
     assert(
-      Math.abs(bounds.x + bounds.width / 2 - 840) <= 1,
+      Math.abs(bounds.x + bounds.width / 2 - center) <= 1,
       "Pager centers in the content area",
     );
     assert.equal(900 - bounds.y - bounds.height, 16);
     await screenshot("web-pager-few-dark-desktop");
 
     if (!pagerOnly) {
-      const search = page.getByRole("textbox", { name: "搜索", exact: true });
+      const search = page.getByRole("textbox", {
+        name: "搜索标题、作者、标签",
+        exact: true,
+      });
       await page.mouse.click(500, 25);
       await page.keyboard.press("/");
       await wait(
@@ -483,9 +499,11 @@ try {
     await ready(m);
     await m.getByRole("group", { name: "页码条", exact: true }).waitFor();
     await tap(m.getByRole("button", { name: "搜索", exact: true }));
-    await m.getByRole("textbox", { name: "搜索", exact: true }).waitFor();
+    await m
+      .getByRole("textbox", { name: "搜索标题、作者、标签", exact: true })
+      .waitFor();
     await replaceText(
-      m.getByRole("textbox", { name: "搜索", exact: true }),
+      m.getByRole("textbox", { name: "搜索标题、作者、标签", exact: true }),
       "Abstract",
     );
     await m.keyboard.press("Enter");
@@ -494,7 +512,7 @@ try {
     await wait(
       async () =>
         (await m
-          .getByRole("textbox", { name: "搜索", exact: true })
+          .getByRole("textbox", { name: "搜索标题、作者、标签", exact: true })
           .count()) === 0,
       "mobile search collapsed",
     );

@@ -14,6 +14,13 @@ func MediaKind(ext string) string {
 	return ""
 }
 
+func PresentationKind(ext string) string {
+	if strings.EqualFold(strings.TrimPrefix(ext, "."), "gif") {
+		return "animation"
+	}
+	return MediaKind(ext)
+}
+
 // ArchiveExtensions is the fixed file-category rule, independent of platform metadata.
 func ArchiveExtensions() []string {
 	return strings.Split("zip rar 7z tar gz bz2 xz tgz tbz tbz2 txz zst lz lz4 cab cbz cbr cb7", " ")

@@ -69,8 +69,8 @@ func refreshWork(t *transaction, id int64, exists bool) error {
 	}
 	var platform, title, relative, author, tags, body, bodyFormat string
 	var source sql.NullString
-	var authorID, sortAt, images, videos int64
-	e := t.get(`SELECT w.platform_id,w.author_id,w.sort_at_ms,w.title,w.relative_path,w.source_work_id,a.display_name||' '||coalesce(a.handle,'')||' '||coalesce(a.source_author_id,''),coalesce(x.source_text,''),coalesce(x.source_format,'plain'),w.image_count,w.video_count FROM works w JOIN authors a USING(author_id) LEFT JOIN work_text x USING(work_id) WHERE w.work_id=?`, id).Scan(&platform, &authorID, &sortAt, &title, &relative, &source, &author, &body, &bodyFormat, &images, &videos)
+	var authorID, sortAt int64
+	e := t.get(`SELECT w.platform_id,w.author_id,w.sort_at_ms,w.title,w.relative_path,w.source_work_id,a.display_name||' '||coalesce(a.handle,'')||' '||coalesce(a.source_author_id,''),coalesce(x.source_text,''),coalesce(x.source_format,'plain') FROM works w JOIN authors a USING(author_id) LEFT JOIN work_text x USING(work_id) WHERE w.work_id=?`, id).Scan(&platform, &authorID, &sortAt, &title, &relative, &source, &author, &body, &bodyFormat)
 	if e != nil {
 		return e
 	}
@@ -101,19 +101,27 @@ func refreshWork(t *transaction, id int64, exists bool) error {
 	if e != nil {
 		return e
 	}
-	readable := 0
-	rows, e = t.query("SELECT filesystem_file_name FROM media WHERE work_id=?", id)
+	readable, image, video, animation := 0, 0, 0, 0
+	rows, e = t.query("SELECT filesystem_file_name,display_kind FROM live_media_presentation WHERE work_id=?", id)
 	if e != nil {
 		return e
 	}
 	for rows.Next() {
-		var name string
-		if e = rows.Scan(&name); e != nil {
+		var name, kind string
+		if e = rows.Scan(&name, &kind); e != nil {
 			rows.Close()
 			return e
 		}
 		if presentation(name, extracted == 1) {
 			readable = 1
+		}
+		switch kind {
+		case "image":
+			image = 1
+		case "video":
+			video = 1
+		case "animation":
+			animation = 1
 		}
 	}
 	e = rows.Err()
@@ -121,15 +129,8 @@ func refreshWork(t *transaction, id int64, exists bool) error {
 	if e != nil {
 		return e
 	}
-	image, video := 0, 0
-	if images > 0 {
-		image = 1
-	}
-	if videos > 0 {
-		video = 1
-	}
 	normalizedTitle, normalizedTags, normalizedBody, normalizedSource := t.normalize(title), t.normalize(tags), t.normalize(metadata.PlainText(body, bodyFormat)), t.normalize(source.String)
-	if e = t.exec("INSERT INTO live_work_sort VALUES (?,?,?,?,?,?,?,?,?)", id, platform, authorID, sortAt, normalizedTitle, t.normalize(basename(relative)), image, video, readable); e != nil {
+	if e = t.exec("INSERT INTO live_work_sort VALUES (?,?,?,?,?,?,?,?,?,?)", id, platform, authorID, sortAt, normalizedTitle, t.normalize(basename(relative)), image, video, readable, animation); e != nil {
 		return e
 	}
 	doc := []any{id, platform, t.normalize(title + " " + source.String), t.normalize(author), normalizedTags, normalizedBody}

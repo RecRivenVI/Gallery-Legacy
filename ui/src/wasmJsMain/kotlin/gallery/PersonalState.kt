@@ -36,6 +36,7 @@ class GalleryPeople(private val gallery: GalleryState) {
             null
         }
     private var pendingFavorite: WorkSummaryWire? = null
+    private var afterLogin: Route? = null
 
     suspend fun refresh(apply: Boolean = false) {
         val session = readApi<AccountSessionWire>("session")
@@ -88,7 +89,9 @@ class GalleryPeople(private val gallery: GalleryState) {
         }
     }
 
-    fun openLogin() {
+    fun openLogin(favorite: WorkSummaryWire? = null, destination: Route? = null) {
+        pendingFavorite = favorite
+        afterLogin = destination
         gallery.drawer = false
         gallery.panel = "account"
         profilePage = "list"
@@ -124,8 +127,9 @@ class GalleryPeople(private val gallery: GalleryState) {
         readJob?.cancel()
         preferenceJob?.cancel()
         postApi("session", document("action" to "logout"))
+        gallery.changingAccount()
         account = null
-        gallery.viewer = null
+        gallery.viewer?.close()
         guestPreferences?.let { gallery.applyPreferences(it) }
         refresh()
         gallery.panel = ""
@@ -142,8 +146,9 @@ class GalleryPeople(private val gallery: GalleryState) {
         }
         postApi("account", input)
         if (delete) {
+            gallery.changingAccount()
             account = null
-            gallery.viewer = null
+            gallery.viewer?.close()
             guestPreferences?.let { gallery.applyPreferences(it) }
         }
         refresh()
@@ -202,6 +207,7 @@ class GalleryPeople(private val gallery: GalleryState) {
             val updated =
                 sendApi<WorkSummaryWire>("personal", json.encodeToJsonElement(request).jsonObject)
             if (account?.id != owner) return@withLock
+            gallery.rows.invalidate()
             gallery.items =
                 gallery.items.map {
                     if (it.stableId == work.stableId)
@@ -232,8 +238,7 @@ class GalleryPeople(private val gallery: GalleryState) {
 
     fun favorite(work: WorkSummaryWire) {
         if (account == null) {
-            pendingFavorite = work
-            openLogin()
+            openLogin(favorite = work)
             return
         }
         perform { change(work, "favorite", value = work.personal?.favorite != true) }
@@ -245,16 +250,23 @@ class GalleryPeople(private val gallery: GalleryState) {
     }
 
     private suspend fun finishLogin() {
+        gallery.changingAccount()
         refresh(true)
         selectedWork = null
         val pending = pendingFavorite
+        val destination = afterLogin
         pendingFavorite = null
+        afterLogin = null
         if (pending != null) {
             change(pending, "favorite", value = true)
-            gallery.viewer?.let { viewer -> viewer.accountWork(resolveWork(pending.stableId)) }
-        } else gallery.viewer = null
+            gallery.viewer
+                ?.takeIf { it.work.stableId == pending.stableId }
+                ?.let { viewer -> viewer.accountWork(resolveWork(pending.stableId)) }
+        } else gallery.viewer?.close()
         gallery.panel = ""
-        gallery.reload()
+        if (destination != null && destination != gallery.route)
+            gallery.navigate(destination.copy(pageSize = gallery.route.pageSize))
+        else gallery.reload()
     }
 
     fun collectionPanel(work: WorkSummaryWire) {
@@ -343,8 +355,10 @@ class GalleryPeople(private val gallery: GalleryState) {
     fun link(left: String, right: String, action: String) = perform {
         val closePanel = gallery.panel == "author-link"
         postApi("author-links", document("left" to left, "right" to right, "action" to action))
+        gallery.rows.invalidate()
         gallery.authorPage?.let {
-            gallery.authorPage = readApi<AuthorPageWire>("author-pages/" + it.author.id)
+            val latest = readApi<AuthorPageWire>("author-pages/" + it.author.id)
+            if (gallery.authorPage?.author?.id == it.author.id) gallery.authorPage = latest
         }
         if (gallery.route.filters.containsKey("linkedAuthor")) gallery.reload()
         if (closePanel && gallery.panel == "author-link") gallery.panel = ""

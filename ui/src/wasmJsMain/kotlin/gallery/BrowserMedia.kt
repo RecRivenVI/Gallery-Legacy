@@ -20,12 +20,16 @@ internal fun BrowserMedia(
     loaded: (Int, Int) -> Unit,
     failed: (String) -> Unit,
 ) {
+    var fallback by remember(media.ugoiraUrl, state.retry) { mutableStateOf(false) }
+    val animation = media.ugoiraUrl.isNotEmpty() && !fallback
     val video = media.type == "video"
+    val source = if (fallback) media.fallbackUrl else media.url
     val density = LocalDensity.current.density
     var element by remember { mutableStateOf<kotlin.js.JsAny?>(null) }
     var tracks by remember(media) { mutableStateOf(media.subtitles) }
     val loadedNow by rememberUpdatedState(loaded)
     val failedNow by rememberUpdatedState(failed)
+    val activeNow by rememberUpdatedState(active)
     LaunchedEffect(media) {
         if (video && tracks.isEmpty()) {
             val url =
@@ -49,26 +53,48 @@ internal fun BrowserMedia(
             }
         }
     }
-    DisposableEffect(media.url, state.retry) {
+    DisposableEffect(source, state.retry) {
+        var fallbackCompatibility = false
+        var compatibilityRunning = false
+        fun tryFallbackCompatibility(): Boolean {
+            val current = element ?: return false
+            if (fallbackCompatibility) return compatibilityRunning
+            fallbackCompatibility = true
+            compatibilityRunning = true
+            loadCompatibleVideo(
+                current,
+                source,
+                {
+                    compatibilityRunning = false
+                    activateUgoira(current, activeNow, true)
+                },
+                {
+                    compatibilityRunning = false
+                    failedNow("动图无法播放")
+                },
+            )
+            return true
+        }
+        val loadedMedia: (Int, Int) -> Unit = { w, h ->
+            loadedNow(media.width.takeIf { it > 0 } ?: w, media.height.takeIf { it > 0 } ?: h)
+        }
         val node =
             createMedia(
-                media.url,
-                video,
-                playback?.preloadShortClip == true,
+                source,
+                video || fallback,
+                animation,
+                fallback || playback?.preloadShortClip == true,
                 title(state.work),
-                { w, h ->
-                    loadedNow(
-                        media.width.takeIf { it > 0 } ?: w,
-                        media.height.takeIf { it > 0 } ?: h,
-                    )
-                },
+                loadedMedia,
                 { code ->
                     val recovering =
-                        playback?.compatibilityLoading == true ||
+                        (fallback && tryFallbackCompatibility()) ||
+                            playback?.compatibilityLoading == true ||
                             ((code == 3 || code == 4) && playback?.tryCompatibility() == true)
                     if (!recovering) {
                         failedNow(
-                            if (!video) "文件无法读取"
+                            if (fallback) "动图无法播放"
+                            else if (!video) "文件无法读取"
                             else if (playback?.usingCompatibleSource == true) "浏览器无法解码兼容视频"
                             else if (code == 3) "浏览器无法解码视频" else "视频无法播放"
                         )
@@ -76,11 +102,17 @@ internal fun BrowserMedia(
                 },
             )
         element = node
+        if (animation)
+            startUgoira(node, media.ugoiraUrl, loadedMedia) {
+                if (media.fallbackUrl.isNotEmpty()) fallback = true else failedNow("动图无法播放")
+            }
+        if (fallback) activateUgoira(node, active, true)
         playback?.attach(node) { failedNow(it) }
         val compatibility =
-            if (playback?.canTryCompatibility == true)
+            if (fallback || playback?.canTryCompatibility == true)
                 watchVideoCompatibility(node) {
-                    playback.tryCompatibility(resume = true)
+                    if (fallback) tryFallbackCompatibility()
+                    else playback?.tryCompatibility(resume = true)
                 }
             else null
         val observation = playback?.let {
@@ -113,6 +145,7 @@ internal fun BrowserMedia(
                     )
                 }
         element?.let {
+            activateUgoira(it, active, fallback)
             placeMedia(
                 it,
                 rect.left / density,

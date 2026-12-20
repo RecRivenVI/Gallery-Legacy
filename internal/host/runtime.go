@@ -203,6 +203,7 @@ func (r *Runtime) Serve(ctx context.Context, ready func()) (err error) {
 	ready()
 	slog.Info("服务已启动", "event", "ready")
 	r.tasks.Go(func() { r.metadata.Run(ctx, r.server.PauseCoversForMetadata) })
+	r.tasks.Go(func() { r.server.RunMediaFindings(ctx, c) })
 	ticker := time.NewTicker(1500 * time.Millisecond)
 	defer ticker.Stop()
 	for {

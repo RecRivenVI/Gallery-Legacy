@@ -115,6 +115,10 @@ data class MediaSummaryWire(
     val type: String = "",
     val size: Long = 0L,
     val durationMs: Long? = null,
+    val format: String = "",
+    val ugoiraUrl: String = "",
+    val fallbackUrl: String = "",
+    val fallbackRelativePath: String = "",
     val url: String = "",
     val thumbnailUrl: String = "",
     val role: String = "",
@@ -189,6 +193,7 @@ fun WorkFlagsWire(raw: JsonElement?): WorkFlagsWire =
 @Serializable
 data class WorkCountsWire(
     val images: Long = 0L,
+    val animations: Long = 0L,
     val videos: Long = 0L,
     val media: Long = 0L,
 )
@@ -851,7 +856,7 @@ val protocolWorkSorts =
 val protocolAuthorSorts =
     listOf("name_asc", "name_desc", "latest_desc", "latest_asc", "posts_desc", "posts_asc")
 
-val protocolMediaFilters = listOf("all", "image", "video")
+val protocolMediaFilters = listOf("all", "image", "animation", "video")
 
 val protocolRuntimeStates = listOf("STARTING", "READY", "STOPPING", "STOPPED", "FAILED")
 

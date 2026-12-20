@@ -22,8 +22,8 @@ internal fun GallerySearchField(
             search.text,
             search::edit,
             if (state.route.kind == "authors") "搜索名称、账号"
-            else if (state.route.kind == "files") "搜索文件名" else "搜索标题、作者、标签",
-            Modifier.fillMaxWidth().onPreviewKeyEvent { e ->
+            else if (state.route.kind in listOf("files", "pages")) "搜索文件名" else "搜索标题、作者、标签",
+            Modifier.fillMaxWidth().heightIn(min = 40.dp).onPreviewKeyEvent { e ->
                 if (e.type != KeyEventType.KeyDown || state.filters.suggestions.isEmpty()) false
                 else
                     when (e.key) {
@@ -54,11 +54,20 @@ internal fun GallerySearchField(
             leading = { Fluent("search", color = p.faint, size = 16) },
             trailing = {
                 Row(verticalAlignment = Alignment.CenterVertically) {
-                    if (state.route.kind != "files")
+                    if (search.text.isNotEmpty())
+                        IconAction("close", "清除搜索", Modifier.size(26.dp)) { search.clear() }
+                    if (state.route.kind !in listOf("files", "pages"))
                         IconAction("filter", "高级搜索", Modifier.size(24.dp)) {
                             state.filters.openAdvanced()
                         }
-                    if (!narrow) Label("/", color = p.faint)
+                    if (!narrow && search.text.isEmpty())
+                        Box(
+                            Modifier.padding(start = 5.dp)
+                                .background(p.glass, GalleryShape(5.dp))
+                                .padding(horizontal = 7.dp, vertical = 2.dp)
+                        ) {
+                            Label("/", color = p.muted, size = 12)
+                        }
                 }
             },
         )

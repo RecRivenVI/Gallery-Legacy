@@ -26,7 +26,7 @@ class Fonts(private val scope: CoroutineScope, private val resolver: FontFamily.
     private val pending = mutableSetOf<String>()
     private val failed = mutableSetOf<String>()
     private var revision by mutableIntStateOf(0)
-    private var webFonts: AutoCloseable? = null
+    private var webFonts: webfont.OnDemandWebFontManager? = null
 
     fun close() {
         webFonts?.close()
@@ -74,6 +74,7 @@ class Fonts(private val scope: CoroutineScope, private val resolver: FontFamily.
                 scope,
                 latinUrl = "",
                 localFontBase = base,
+                preloadedFiles = document.latin.toSet(),
             )
     }
 
@@ -101,6 +102,8 @@ class Fonts(private val scope: CoroutineScope, private val resolver: FontFamily.
     private fun runs(value: String): List<Pair<String, String>> {
         val runs = mutableListOf<Pair<String, String>>()
         var index = 0
+        var start = 0
+        var active = "cdn"
         while (index < value.length) {
             val size =
                 if (
@@ -116,43 +119,55 @@ class Fonts(private val scope: CoroutineScope, private val resolver: FontFamily.
                         ((value[index].code - 0xd800) shl 10) +
                         (value[index + 1].code - 0xdc00)
                 else value[index].code
-            val key =
-                if (code in listOf(0xfe0f, 0x200d)) runs.lastOrNull()?.first ?: "cdn"
-                else script(code)
-            val text = value.substring(index, index + size)
-            if (runs.lastOrNull()?.first == key) {
-                val last = runs.removeAt(runs.lastIndex)
-                runs.add(key to last.second + text)
-            } else runs.add(key to text)
+            val key = if (code == 0xfe0f || code == 0x200d) active else script(code)
+            if (active != key) {
+                if (index > start) runs.add(active to value.substring(start, index))
+                start = index
+                active = key
+            }
             index += size
         }
+        if (index > start) runs.add(active to value.substring(start, index))
         return runs
     }
 
-    fun ready(value: String) = runs(value).all { it.first == "cdn" || it.first in loaded }
-
-    fun annotated(value: String): AnnotatedString = buildAnnotatedString {
-        for ((key, text) in runs(value)) withStyle(SpanStyle(fontFamily = loaded[key] ?: family)) {
-            append(text)
-        }
+    fun label(value: String): AnnotatedString? {
+        val parts = runs(value)
+        val ready = webFonts?.prepare(value) != false
+        if (parts.all { it.first == "cdn" }) return if (ready) AnnotatedString(value) else null
+        ensure(parts)
+        if (!ready || parts.any { it.first != "cdn" && it.first !in loaded && it.first !in failed })
+            return null
+        return annotated(parts)
     }
 
+    fun annotated(value: String) = annotated(runs(value))
+
+    private fun annotated(parts: List<Pair<String, String>>): AnnotatedString =
+        buildAnnotatedString {
+            for ((key, text) in parts) withStyle(SpanStyle(fontFamily = loaded[key] ?: family)) {
+                append(text)
+            }
+        }
+
     fun ensure(value: String) {
+        webFonts?.prepare(value)
+        ensure(runs(value))
+    }
+
+    private fun ensure(parts: List<Pair<String, String>>) {
         revision
         if (manifest.isEmpty()) return
-        runs(value)
-            .map { it.first }
-            .toSet()
-            .filter { it != "cdn" && it !in loaded && it !in failed && pending.add(it) }
-            .forEach { key ->
-                scope.launch {
-                    try {
-                        load(key)
-                    } finally {
-                        pending.remove(key)
-                    }
+        for ((key, _) in parts) {
+            if (key == "cdn" || key in loaded || key in failed || !pending.add(key)) continue
+            scope.launch {
+                try {
+                    load(key)
+                } finally {
+                    pending.remove(key)
                 }
             }
+        }
     }
 
     private suspend fun load(key: String) {

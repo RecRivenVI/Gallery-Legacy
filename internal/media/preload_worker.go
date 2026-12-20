@@ -2,10 +2,13 @@ package media
 
 import (
 	"context"
+	"database/sql"
+	"encoding/json"
 	"errors"
 	"fmt"
 	"log/slog"
 	"os"
+	"path/filepath"
 	"strconv"
 	"strings"
 	"syscall"
@@ -77,7 +80,7 @@ func (c *Cache) preloadDisk(p *coverPreload, disk string, wake <-chan struct{}) 
 				}
 				break
 			}
-			f, err := preloadFile(p, j)
+			f, err := preloadFile(taskCtx, p, j)
 			// Header/path I/O ends here. A queued request owns no disk lease;
 			// the render worker counts a background read only after dequeueing.
 			c.finishBackground()
@@ -110,7 +113,7 @@ func (c *Cache) preloadDisk(p *coverPreload, disk string, wake <-chan struct{}) 
 		}
 	}
 }
-func preloadFile(p *coverPreload, j coverJob) (File, error) {
+func preloadFile(ctx context.Context, p *coverPreload, j coverJob) (File, error) {
 	path, err := library.Join(p.config.Sources[j.platform], j.relative)
 	if err != nil {
 		return File{}, err
@@ -125,5 +128,21 @@ func preloadFile(p *coverPreload, j coverJob) (File, error) {
 	if info.Size() != j.size || info.ModTime().UnixNano() != j.mtime {
 		return File{}, fmt.Errorf("MEDIA_CHANGED")
 	}
-	return File{Path: path, Root: p.config.Sources[j.platform], Info: info, Platform: j.platform, WorkID: strconv.FormatInt(j.work, 10), MediaID: strconv.FormatInt(j.media, 10), RelativeKey: strings.ToLower(strings.ReplaceAll(j.mediaRelative, "/", `\`)), Kind: j.kind, Cover: true}, nil
+	f := File{Path: path, Root: p.config.Sources[j.platform], Info: info, Platform: j.platform, WorkID: strconv.FormatInt(j.work, 10), MediaID: strconv.FormatInt(j.media, 10), RelativeKey: strings.ToLower(strings.ReplaceAll(j.mediaRelative, "/", `\`)), Kind: j.kind, Cover: true}
+	if j.kind == "ugoira" {
+		db, err := sql.Open("sqlite", thumbnailURI(filepath.Join(p.config.InstanceRoot, "live", "catalog.sqlite"), "mode=ro"))
+		if err != nil {
+			return File{}, err
+		}
+		defer db.Close()
+		var encoded string
+		if err = db.QueryRowContext(ctx, `SELECT frames,zip_version FROM live_media_presentation
+			WHERE media_id=? AND zip_relative=? AND zip_size=? AND zip_mtime=?`, j.media, j.mediaRelative, j.size, j.mtime).Scan(&encoded, &f.variant); err != nil {
+			return File{}, fmt.Errorf("read cover timing: %w", err)
+		}
+		if err = json.Unmarshal([]byte(encoded), &f.frames); err != nil {
+			return File{}, fmt.Errorf("decode cover timing: %w", err)
+		}
+	}
+	return f, nil
 }

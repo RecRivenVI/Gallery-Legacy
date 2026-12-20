@@ -168,7 +168,7 @@ func (c *Cache) planInventoryCovers(ctx context.Context, p *coverPreload, reques
 		if _, err = conn.ExecContext(ctx, "ATTACH DATABASE ? AS inventory", thumbnailURI(facts, "mode=ro")); err != nil {
 			return err
 		}
-		position = `coalesce((SELECT f.position FROM inventory.facts f WHERE f.platform=w.platform_id AND f.author IN ('',CASE WHEN instr(w.relative_path_key,char(92))>0 THEN substr(w.relative_path_key,1,instr(w.relative_path_key,char(92))-1) ELSE w.relative_path_key END) AND f.key=w.relative_path_key||char(92)||m.relative_path_key AND f.size=m.filesystem_size AND f.mtime=m.filesystem_mtime_ns AND f.position>=0 LIMIT 1),-1)`
+		position = `coalesce((SELECT f.position FROM inventory.facts f WHERE f.platform=w.platform_id AND f.author IN ('',CASE WHEN instr(w.relative_path_key,char(92))>0 THEN substr(w.relative_path_key,1,instr(w.relative_path_key,char(92))-1) ELSE w.relative_path_key END) AND f.key=CASE WHEN p.zip_relative IS NOT NULL THEN p.zip_key ELSE w.relative_path_key||char(92)||m.relative_path_key END AND f.size=CASE WHEN p.zip_relative IS NOT NULL THEN p.zip_size ELSE m.filesystem_size END AND f.mtime=CASE WHEN p.zip_relative IS NOT NULL THEN p.zip_mtime ELSE m.filesystem_mtime_ns END AND f.position>=0 LIMIT 1),-1)`
 	} else if !errors.Is(err, os.ErrNotExist) {
 		return err
 	}
@@ -201,8 +201,13 @@ UPDATE cover_state SET replan=0 WHERE singleton=1;`); err != nil {
 }
 
 func (c *Cache) planCoverPlatform(ctx context.Context, db *sql.Conn, p *coverPreload, request PreloadRequest, id, position string) error {
-	query := `SELECT w.work_id,m.media_id,w.relative_path,m.relative_path,m.filesystem_media_type,m.filesystem_size,m.filesystem_mtime_ns,` + position + `
+	query := `SELECT w.work_id,m.media_id,w.relative_path,coalesce(p.zip_relative,m.relative_path),
+CASE WHEN p.zip_relative IS NOT NULL THEN 'ugoira' ELSE m.filesystem_media_type END,
+CASE WHEN p.zip_relative IS NOT NULL THEN p.zip_size ELSE m.filesystem_size END,
+CASE WHEN p.zip_relative IS NOT NULL THEN p.zip_mtime ELSE m.filesystem_mtime_ns END,
+CASE WHEN p.zip_relative IS NOT NULL THEN p.zip_version ELSE 0 END,` + position + `
 FROM works w JOIN media m ON m.work_id=w.work_id AND m.media_id=w.cover_media_id
+JOIN live_media_presentation p ON p.media_id=m.media_id
 WHERE w.platform_id=?`
 	args := []any{id}
 	if authors := request.Authors[id]; len(authors) > 0 {
@@ -222,11 +227,12 @@ WHERE w.platform_id=?`
 	for rows.Next() {
 		j := coverJob{platform: id, disk: p.disks[id]}
 		var work string
-		if err = rows.Scan(&j.work, &j.media, &work, &j.mediaRelative, &j.kind, &j.size, &j.mtime, &j.position); err != nil {
+		var variant int64
+		if err = rows.Scan(&j.work, &j.media, &work, &j.mediaRelative, &j.kind, &j.size, &j.mtime, &variant, &j.position); err != nil {
 			return err
 		}
 		j.relative = work + `\` + j.mediaRelative
-		j.key = imaging.Key(id, j.relative, j.size, j.mtime)
+		j.key = imaging.VariantKey(id, j.relative, j.size, j.mtime, variant)
 		batch = append(batch, j)
 		if len(batch) == cap(batch) {
 			if err = c.saveCoverJobs(ctx, batch, request.Mode == "full"); err != nil {

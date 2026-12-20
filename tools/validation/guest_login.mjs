@@ -4,7 +4,10 @@ import { chromium } from "playwright";
 import { url, output, ready, tap, wait, report } from "./support.mjs";
 const b = await chromium.launch({ headless: true });
 const c = await b.newContext({ viewport: { width: 1440, height: 900 } });
-await c.addInitScript(() => localStorage.setItem("gallery_theme", "dark"));
+await c.addInitScript(() => {
+  localStorage.setItem("gallery_theme", "dark");
+  localStorage.setItem("gallery_manga_enabled", "1");
+});
 const p = await c.newPage();
 const errors = [];
 p.on("pageerror", (e) => errors.push(e.message));
@@ -19,7 +22,7 @@ const api = async (endpoint, input) => {
 };
 const a = (
   await api("accounts", {
-    name: "访客登录回归",
+    name: "访客登录回归 " + Date.now(),
     preferences: { theme: "dark" },
   })
 ).account;
@@ -69,7 +72,7 @@ try {
     "account panel closes",
   );
   await p.waitForTimeout(250);
-  await p.keyboard.press("Shift+ArrowLeft");
+  await p.keyboard.press("Shift+ArrowRight");
   await wait(
     () => p.url().includes("view=" + encodeURIComponent(next.stableId)),
     "next cached work",
@@ -84,6 +87,36 @@ try {
   await p.screenshot({
     path: path.join(output, "guest-login-restores-reading-dark-desktop.png"),
   });
+  // A dismissed sign-in must not later favorite the work on an unrelated login.
+  await api("session", { action: "logout" });
+  await p.goto(url + "/?guest-return#/@all/pixiv?sort=name_asc&pageSize=24");
+  await ready(p);
+  const button = (name) => p.getByRole("button", { name, exact: true });
+  await button("收藏 " + next.title).waitFor();
+  await p.waitForLoadState("networkidle");
+  await tap(button("收藏 " + next.title));
+  const modal = p.getByRole("dialog", { name: "账号", exact: true });
+  await modal.waitFor();
+  await p.keyboard.press("Escape");
+  await modal.waitFor({ state: "hidden" });
+  await tap(button("我的收藏"));
+  await modal.waitFor();
+  await tap(button(a.name));
+  await wait(
+    () => p.url().includes("/@my/favorites"),
+    "resume the requested personal view",
+  );
+  // The same book is also visible on the guest platform. The URL changes
+  // synchronously, before Compose replaces the previous semantics tree.
+  await button("全部收藏 1").waitFor();
+  await button(book.title).waitFor();
+  const after = await api("summary?path=" + encodeURIComponent(next.stableId));
+  assert(!after.personal?.favorite);
+  assert.equal(await button(next.title).count(), 0);
+  await p.reload();
+  await button(book.title).waitFor();
+  await p.waitForLoadState("networkidle");
+  assert.equal(await button(book.title).count(), 1);
   assert.deepEqual(errors, []);
   report("guest-login-results.json", {
     conclusion: "consistent",
@@ -91,6 +124,7 @@ try {
       "guest favorite login",
       "history begins for selected account",
       "neighbor cache reloads account reading mode",
+      "cancel guest favorite, resume favorites and reload with session",
     ],
     errors,
   });

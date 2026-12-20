@@ -7,6 +7,7 @@ import (
 	"github.com/RecRivenVI/Gallery-Legacy/internal/media"
 
 	"github.com/RecRivenVI/Gallery-Legacy/internal/dataset"
+	"github.com/RecRivenVI/Gallery-Legacy/internal/instance"
 	"github.com/RecRivenVI/Gallery-Legacy/internal/reading"
 )
 
@@ -35,6 +36,10 @@ func (s *Server) ReplaceDataset(next *dataset.Dataset) error {
 }
 
 func (s *Server) SetScanning(scanning bool) { s.media.Cache.SetScanning(scanning) }
+
+func (s *Server) RunMediaFindings(ctx context.Context, config instance.Config) {
+	s.media.Cache.RunFindings(ctx, config)
+}
 
 func (s *Server) PauseCoversForMetadata(ctx context.Context) func() {
 	return s.media.Cache.PauseForMetadata(ctx)

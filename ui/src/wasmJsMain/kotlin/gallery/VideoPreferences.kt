@@ -3,6 +3,7 @@ package gallery
 import androidx.compose.runtime.*
 import kotlinx.serialization.Serializable
 import kotlinx.serialization.encodeToString
+import kotlinx.serialization.json.Json
 
 internal enum class VideoEnd {
     Stop,
@@ -12,22 +13,27 @@ internal enum class VideoEnd {
 
 @Serializable
 internal data class VideoPreferences(
-    val volume: Double = 1.0,
+    val volume: Double = 0.0,
     val muted: Boolean = false,
     val rate: Double = 1.0,
-    val autoplay: Boolean = false,
-    val afterEnd: VideoEnd = VideoEnd.Stop,
+    val autoplay: Boolean = true,
+    val afterEnd: VideoEnd = VideoEnd.Loop,
     val captions: String = "",
 )
 
 private const val videoPreferencesKey = "gallery_video_preferences"
 private const val videoPositionsKey = "gallery_video_positions"
 private const val videoPositionLimit = 64
+private val videoSettingsJson = Json(json) { encodeDefaults = true }
 
 internal class VideoPreferencesStore {
     var value by
         mutableStateOf(
-            runCatching { json.decodeFromString<VideoPreferences>(stored(videoPreferencesKey)) }
+            runCatching {
+                    videoSettingsJson.decodeFromString<VideoPreferences>(
+                        stored(videoPreferencesKey)
+                    )
+                }
                 .getOrDefault(VideoPreferences())
         )
         private set
@@ -40,7 +46,7 @@ internal class VideoPreferencesStore {
 
     fun change(next: VideoPreferences) {
         value = next
-        runCatching { saveStored(videoPreferencesKey, json.encodeToString(next)) }
+        runCatching { saveStored(videoPreferencesKey, videoSettingsJson.encodeToString(next)) }
     }
 
     fun position(key: String): Double = positions[key] ?: 0.0

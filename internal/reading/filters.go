@@ -28,14 +28,13 @@ func (v *View) filterConditions(q protocol.Query) ([]string, []any, error) {
 			args = append(args, string(raw))
 		}
 	}
-	for _, pair := range []struct{ Key, Column string }{{"ai", "is_ai_generated"}, {"paid", "is_paid"}} {
-		if value := f.Get(pair.Key); value == "0" || value == "1" {
-			c = append(c, "coalesce(w."+pair.Column+",0)=?")
-			args = append(args, value)
-			if pair.Key == "ai" {
-				c = append(c, "s.platform_id='pixiv'")
-			}
-		}
+	if value := f.Get("ai"); value == "0" || value == "1" {
+		c = append(c, "(s.platform_id<>'pixiv' OR coalesce(w.is_ai_generated,0)=?)")
+		args = append(args, int(value[0]-'0'))
+	}
+	if value := f.Get("paid"); value == "0" || value == "1" {
+		c = append(c, "coalesce(w.is_paid,0)=?")
+		args = append(args, value)
 	}
 	if value := f.Get("from"); value != "" {
 		date, _ := time.Parse("2006-01-02", value)

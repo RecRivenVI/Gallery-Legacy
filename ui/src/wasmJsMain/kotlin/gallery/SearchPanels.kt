@@ -10,8 +10,20 @@ import androidx.compose.ui.unit.*
 fun AdvancedSearchPanel(state: GalleryState) {
     val p = LocalPalette.current
     val f = state.filters
-    Label("高级搜索", size = 16, bold = true)
-    Label("平台", color = p.fg2)
+    if (f.readingQuery) {
+        Label("读取搜索条件中…", color = p.muted)
+        return
+    }
+    Label("用空格分开条件，匹配全部关键词。用双引号保留词组。", size = 12, color = p.muted, maxLines = 3)
+    Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
+        Label("平台", color = p.fg2, bold = true)
+        Spacer(Modifier.weight(1f))
+        Label(
+            if (f.parsedPlatforms.isEmpty()) "至少选一个平台" else "已选 ${f.parsedPlatforms.size} 个",
+            color = p.muted,
+            size = 12,
+        )
+    }
     FlowRow(
         horizontalArrangement = Arrangement.spacedBy(4.dp),
         verticalArrangement = Arrangement.spacedBy(4.dp),
@@ -23,7 +35,7 @@ fun AdvancedSearchPanel(state: GalleryState) {
         }
         platforms.forEach { platform ->
             Action(
-                platformBadges[platform] + " " + platform,
+                platform,
                 selected = platform in f.parsedPlatforms,
             ) {
                 f.choosePlatforms(
@@ -49,27 +61,40 @@ fun AdvancedSearchPanel(state: GalleryState) {
                 Field(
                     f.fields[key].orEmpty(),
                     { f.advanced(key, it) },
-                    label,
-                    Modifier.weight(1f),
-                    onEnter = {
-                        if (f.fields.values.any { it.isNotBlank() })
-                            state.search.submit(force = true)
+                    when (key) {
+                        "any" -> "例如  夏日 海边"
+                        "exclude" -> "例如  夜景"
+                        "tag" -> "用空格分隔多个标签"
+                        "text" -> "搜索作品说明"
+                        else -> ""
                     },
+                    Modifier.weight(1f),
+                    description = label,
+                    onEnter = f::applyAdvanced,
                 )
             }
         }
-    Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+}
+
+@Composable
+internal fun AdvancedSearchActions(state: GalleryState) {
+    val f = state.filters
+    Rule()
+    Row(
+        Modifier.fillMaxWidth().padding(12.dp),
+        verticalAlignment = Alignment.CenterVertically,
+        horizontalArrangement = Arrangement.spacedBy(8.dp),
+    ) {
         Action("清除") {
             f.fields = emptyMap()
-            state.search.draft(advancedQuery(emptyMap(), f.parsedPlatforms))
         }
         Action(
             "搜索",
+            modifier = Modifier.weight(1f),
             primary = true,
             enabled = f.fields.values.any { it.isNotBlank() } && f.parsedPlatforms.isNotEmpty(),
         ) {
-            state.search.submit(force = true)
-            state.panel = ""
+            f.applyAdvanced()
         }
     }
 }
@@ -91,7 +116,10 @@ fun FiltersPanel(state: GalleryState) {
             else after.joinToString(","),
         )
     }
-    Label("筛选", size = 16, bold = true)
+    if (f.optionsError.isNotEmpty()) {
+        Label(f.optionsError, color = p.error, maxLines = 3)
+        Action("重试") { f.loadOptions(force = true) }
+    }
     if (state.people.account != null && state.people.tags.isNotEmpty()) {
         Label("我的标签", color = p.fg2)
         FlowRow(horizontalArrangement = Arrangement.spacedBy(4.dp)) {
@@ -113,33 +141,7 @@ fun FiltersPanel(state: GalleryState) {
         "搜索标签",
         Modifier.fillMaxWidth(),
     )
-    val included = values("includeTags") + listOfNotNull(state.route.tag.takeIf { it.isNotEmpty() })
-    val excluded = values("excludeTags")
-    val rows =
-        (state.tags.filter { it.label in included || it.label in excluded } + state.tags)
-            .distinctBy { it.label }
-    Column(Modifier.heightIn(max = 204.dp).verticalScroll(rememberScrollState())) {
-        rows.forEach { tag ->
-            Row(
-                Modifier.fillMaxWidth().height(34.dp).clickable { f.cycleTag(tag.label) },
-                verticalAlignment = Alignment.CenterVertically,
-            ) {
-                Label(
-                    if (tag.label in included) "✓" else if (tag.label in excluded) "−" else "",
-                    Modifier.width(24.dp),
-                    color = p.fg2,
-                )
-                Label(
-                    tag.label,
-                    Modifier.weight(1f),
-                    color = if (tag.label in excluded) p.muted else p.fg,
-                )
-                Label(grouped(tag.workCount), color = p.faint)
-            }
-        }
-        if (state.tagCursor.isNotEmpty()) Action("更多") { state.loadTags(true) }
-        if (state.tagError.isNotEmpty()) Label(state.tagError, color = p.error)
-    }
+    TagResults(state, state.tags, Modifier.fillMaxWidth().heightIn(max = 204.dp), catalogue = true)
     if (f.options.workTypes.isNotEmpty()) {
         Rule()
         Label("作品类型", color = p.fg2)
@@ -163,13 +165,6 @@ fun FiltersPanel(state: GalleryState) {
                     toggle("ratings", index.toString())
                 }
             }
-        }
-        Label("AI", color = p.fg2)
-        Segment(
-            listOf("全部", "非 AI", "AI"),
-            listOf("all", "0", "1").indexOf(values["ai"] ?: "all"),
-        ) {
-            f.set("ai", listOf("all", "0", "1")[it])
         }
     }
     if (f.options.paid) {
@@ -217,8 +212,6 @@ fun FiltersPanel(state: GalleryState) {
         }
         Toggle("隐藏看过的", values["hideRead"] == "1") { f.set("hideRead", if (it) "1" else "") }
     }
-    Rule()
-    Action("清除筛选", enabled = f.count > 0) { f.clear() }
 }
 
 @Composable

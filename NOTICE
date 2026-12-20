@@ -1,5 +1,11 @@
 Gallery
 
+Miuix UI 0.9.4
+Copyright 2025-2026, compose-miuix-ui contributors
+SPDX-License-Identifier: Apache-2.0
+Source: https://github.com/compose-miuix-ui/miuix/tree/v0.9.4
+License: resources/licenses/miuix-webfont-Apache-2.0.txt.
+
 Miuix Web font loader
 Copyright 2026, compose-miuix-ui contributors
 SPDX-License-Identifier: Apache-2.0
@@ -7,6 +13,7 @@ Source: compose-miuix-ui/miuix, a1ce560e32fce2a5b4b66cc5fc20c087ac0e9f18,
 example/shared/src/webMain/kotlin/webfont.
 The font-family factory exposes local preloading and optional script weights;
 font URL and Latin preload arguments support the bundled official font files.
+Gallery indexes local subsets and schedules them before measuring labels.
 License: resources/licenses/miuix-webfont-Apache-2.0.txt.
 
 原创代码：AGPL-3.0-or-later，见 LICENSE。

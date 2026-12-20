@@ -54,13 +54,6 @@ fun PersonalNavigation(state: GalleryState) {
             }
         else -> Label("作品 ${grouped(state.total)}", color = LocalPalette.current.faint)
     }
-    if (state.route.kind !in listOf("collections"))
-        AnchoredAction(
-            state,
-            "筛选" + (if (state.filters.count > 0) " ${state.filters.count}" else "") + " ▾",
-        ) {
-            state.filters.open()
-        }
 }
 
 @Composable
@@ -92,13 +85,22 @@ fun SearchConditions(state: GalleryState) {
         }
         if (state.route.tag.isNotEmpty())
             Action("标签：${state.route.tag} ×", selected = true) {
-                state.navigate(state.route.copy(tag = "", page = 1))
+                state.filters.chooseTag(state.route.tag, TagChoice.None)
             }
         filters.forEach { (key, value) ->
+            if (key in listOf("includeTags", "excludeTags")) {
+                tagValues(value).forEach { tag ->
+                    Action(
+                        (if (key == "excludeTags") "排除 " else "#") + tag + " ×",
+                        selected = true,
+                    ) {
+                        state.filters.chooseTag(tag, TagChoice.None)
+                    }
+                }
+                return@forEach
+            }
             val label =
                 when (key) {
-                    "includeTags" -> "标签：${tagValues(value).joinToString("、")}"
-                    "excludeTags" -> "排除标签：${tagValues(value).joinToString("、")}"
                     "myTags" -> "我的标签：${tagValues(value).joinToString("、")}"
                     "types" -> value.split(',').joinToString("、") { workTypeNames[it] ?: it }
                     "ratings" ->
@@ -109,7 +111,6 @@ fun SearchConditions(state: GalleryState) {
                                 else -> "R-18G"
                             }
                         }
-                    "ai" -> if (value == "1") "AI" else "非 AI"
                     "paid" -> if (value == "1") "付费" else "免费"
                     "from" -> "从 $value"
                     "to" -> "到 $value"

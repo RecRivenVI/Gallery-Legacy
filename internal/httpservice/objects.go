@@ -108,6 +108,23 @@ func (s *Server) libraryMedia(w http.ResponseWriter, r *http.Request, kind, rawI
 		return err
 	}
 	row, _ := data.(map[string]any)
+	if kind == "ugoira" || kind == "media" && q.Get("ugoira") == "archive" {
+		f, err := media.ResolveUgoira(s.data.Config, row)
+		if err != nil {
+			return err
+		}
+		s.dataGate.RUnlock()
+		defer s.dataGate.RLock()
+		if kind == "ugoira" {
+			return s.media.ServeUgoira(w, r, f, q.Get("frame"))
+		}
+		return media.Stream(w, r, f, "application/zip", nil)
+	}
+	if kind == "thumbnails" && row["zip_relative"] != nil {
+		if f, err := media.ResolveUgoira(s.data.Config, row); err == nil {
+			return s.serveMedia(w, r, f, true, false, "")
+		}
+	}
 	f, err := media.Resolve(s.data.Config, row)
 	if err != nil {
 		return err

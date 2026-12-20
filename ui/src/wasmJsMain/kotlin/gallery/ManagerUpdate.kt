@@ -10,9 +10,12 @@ import androidx.compose.ui.*
 import androidx.compose.ui.draw.*
 import androidx.compose.ui.graphics.*
 import androidx.compose.ui.semantics.*
+import androidx.compose.ui.state.ToggleableState
 import androidx.compose.ui.unit.*
 import kotlinx.coroutines.*
 import kotlinx.serialization.json.*
+import top.yukonga.miuix.kmp.basic.Checkbox
+import top.yukonga.miuix.kmp.basic.LinearProgressIndicator
 
 @Composable
 internal fun UpdatePage(state: ManagerState) {
@@ -73,7 +76,7 @@ internal fun UpdatePage(state: ManagerState) {
                 "SEARCH_FINALIZE" -> "保存结果"
                 else -> "读取作品"
             }
-        else "更新图库"
+        else "扫描范围"
     ) {
         Label(
             if (running) "已用时 " + duration((now() - progress.startedAtMs).toLong())
@@ -93,16 +96,21 @@ internal fun UpdatePage(state: ManagerState) {
             val total = scan.preflight.totalWorks.takeIf { it > 0 } ?: scan.totalWorks
             Label("已检查 " + grouped(checked) + if (total > 0) " / " + grouped(total) else "")
             if (total > 0)
-                Box(Modifier.fillMaxWidth().height(4.dp).background(p.tint)) {
-                    Box(
-                        Modifier.fillMaxWidth((checked.toFloat() / total).coerceIn(0f, 1f))
-                            .height(4.dp)
-                            .background(p.accent)
-                    )
-                }
+                LinearProgressIndicator(
+                    Modifier.fillMaxWidth(),
+                    progress = (checked.toFloat() / total).coerceIn(0f, 1f),
+                )
             else Skeleton(Modifier.fillMaxWidth().height(4.dp))
         } else
-            Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+            Row(
+                horizontalArrangement = Arrangement.spacedBy(8.dp),
+                verticalAlignment = Alignment.CenterVertically,
+            ) {
+                Label(
+                    "已选 ${state.selected.size} / ${platforms.size} 个平台",
+                    Modifier.weight(1f),
+                    color = p.muted,
+                )
                 Action("全选") { state.select(platforms) }
                 Action("清空") { state.select(emptyList()) }
             }
@@ -112,9 +120,17 @@ internal fun UpdatePage(state: ManagerState) {
                 row.forEach { id ->
                     Row(
                         Modifier.weight(1f)
-                            .height(40.dp)
-                            .clip(GalleryShape(7.dp))
-                            .background(p.tint)
+                            .height(48.dp)
+                            .then(
+                                semanticControl(
+                                    "button",
+                                    enabled = !running && state.active,
+                                    pressed = id in state.selected,
+                                )
+                            )
+                            .clip(GalleryShape(12.dp))
+                            .background(if (id in state.selected) p.selected else p.tint)
+                            .keyboardFocus()
                             .clickable(enabled = !running && state.active) {
                                 state.select(
                                     if (id in state.selected) state.selected - id
@@ -125,18 +141,15 @@ internal fun UpdatePage(state: ManagerState) {
                         verticalAlignment = Alignment.CenterVertically,
                         horizontalArrangement = Arrangement.spacedBy(8.dp),
                     ) {
-                        Box(
-                            Modifier.size(14.dp)
-                                .background(
-                                    if (id in state.selected) p.accent else Color.Transparent,
-                                    GalleryShape(3.dp),
-                                )
-                                .border(1.dp, p.faint, GalleryShape(3.dp))
-                        ) {
-                            if (id in state.selected)
-                                Fluent("check", color = p.accentInk, size = 12)
-                        }
-                        Label(id, Modifier.weight(1f))
+                        Checkbox(
+                            state =
+                                if (id in state.selected) ToggleableState.On
+                                else ToggleableState.Off,
+                            onClick = null,
+                            enabled = !running && state.active,
+                            modifier = Modifier.size(20.dp).clearAndSetSemantics {},
+                        )
+                        Label(id, Modifier.weight(1f), bold = id in state.selected, maxLines = 1)
                         Label(
                             if (running) {
                                 val completed =
@@ -155,7 +168,11 @@ internal fun UpdatePage(state: ManagerState) {
                 }
             }
         }
-        if (!running) Label("增量 / 全量扫描 · " + state.selected.joinToString("、"), color = p.muted)
+        if (!running && state.selected.isNotEmpty())
+            Label(
+                "本次范围  " + platforms.filter { it in state.selected }.joinToString("、"),
+                color = p.muted,
+            )
         Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
             if (running)
                 Action("停止", enabled = !state.busy) {
@@ -167,8 +184,8 @@ internal fun UpdatePage(state: ManagerState) {
             else {
                 Action(
                     if (state.selected.isEmpty()) "先选择平台"
-                    else if (state.selected.size == 9) "更新全部平台"
-                    else "更新所选的 ${state.selected.size} 个平台",
+                    else if (state.selected.size == platforms.size) "增量更新全部平台"
+                    else "增量更新所选的 ${state.selected.size} 个平台",
                     primary = true,
                     enabled = state.active && !state.busy && state.selected.isNotEmpty(),
                 ) {
@@ -269,6 +286,11 @@ internal fun ThumbnailProgress(state: ManagerState) {
             "${grouped(value.completed)} / ${grouped(value.total)}",
             color = LocalPalette.current.muted,
         )
+        if (value.total > 0)
+            LinearProgressIndicator(
+                Modifier.fillMaxWidth(),
+                progress = (value.completed.toFloat() / value.total).coerceIn(0f, 1f),
+            )
         if (value.failed > 0)
             Label("${grouped(value.failed)} 个封面未能生成", color = LocalPalette.current.warn)
         if (value.failure.isNotEmpty()) ErrorNotice(humanError(value.failure))

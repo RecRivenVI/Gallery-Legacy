@@ -60,7 +60,9 @@ try {
       "Abstract",
     );
     await click(
-      page.getByRole("button", { name: "f pixivFANBOX", exact: true }),
+      page
+        .getByRole("dialog", { name: "高级搜索" })
+        .getByRole("button", { name: "pixivFANBOX", exact: true }),
     );
     await click(page.getByRole("button", { name: "搜索", exact: true }));
     await wait(

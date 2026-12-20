@@ -3,7 +3,6 @@ package gallery
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.focusable
 import androidx.compose.foundation.gestures.awaitEachGesture
-import androidx.compose.foundation.gestures.awaitFirstDown
 import androidx.compose.foundation.layout.*
 import androidx.compose.runtime.*
 import androidx.compose.ui.Modifier
@@ -87,7 +86,7 @@ internal fun VideoSeekBar(player: VideoPlayback, phone: Boolean) {
                 if (!hasSeek) return@pointerInput
                 fun at(x: Float) = player.status.duration * (x / size.width).coerceIn(0f, 1f)
                 awaitEachGesture {
-                    val down = awaitFirstDown()
+                    val down = awaitWebPress()
                     down.consume()
                     focus.requestFocus()
                     player.hoverPosition = null

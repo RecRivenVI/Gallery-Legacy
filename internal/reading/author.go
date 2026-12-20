@@ -121,7 +121,7 @@ func (v *View) Episodes(workID int64) (Row, error) {
 			return nil, err
 		}
 		if row != nil {
-			works, err := v.Works([]int64{row["work_id"].(int64)}, "all")
+			works, err := v.Works([]int64{row["work_id"].(int64)})
 			if err != nil {
 				return nil, err
 			}

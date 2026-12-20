@@ -37,6 +37,14 @@ data class ContentItem(
     val counts
         get() = work.counts
 
+    fun mediaBadgeTypes(singleMedia: Boolean): List<String> {
+        val coverType = cover?.type
+        return buildList {
+            if (coverType == "animation" || !singleMedia && counts.animations > 0) add("动图")
+            if (coverType == "video" || !singleMedia && counts.videos > 0) add("视频")
+        }
+    }
+
     val publishedAtMs
         get() = work.publishedAtMs ?: work.sortAtMs ?: 0L
 
@@ -76,12 +84,20 @@ fun itemKey(item: ContentItem) = item.key.ifEmpty { item.stableId.ifEmpty { item
 
 fun visibleMedia(work: WorkSummaryWire) = work.media.filter { it.defaultVisible }
 
+fun MediaSummaryWire.matchesMediaPath(path: String): Boolean {
+    val normalized = path.replace('\\', '/')
+    return normalized.isNotEmpty() &&
+        (relativePath.replace('\\', '/') == normalized ||
+            fallbackRelativePath.replace('\\', '/') == normalized)
+}
+
 data class ContentPage(
     val items: List<ContentItem>,
     val total: Long,
     val totalPages: Int,
     val heading: ContentItem? = null,
     val incomplete: Boolean = false,
+    val authorInfo: AuthorPageWire? = null,
 )
 
 fun requestedMediaPage(
@@ -90,8 +106,6 @@ fun requestedMediaPage(
 ): Int {
     val selected = parameters["media"].orEmpty().replace('\\', '/')
     return if (selected.isNotEmpty())
-        visibleMedia(work)
-            .indexOfFirst { it.relativePath.replace('\\', '/') == selected }
-            .coerceAtLeast(0)
+        visibleMedia(work).indexOfFirst { it.matchesMediaPath(selected) }.coerceAtLeast(0)
     else parameters["index"].orEmpty().toIntOrNull() ?: 0
 }
