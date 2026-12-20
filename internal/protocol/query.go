@@ -135,7 +135,7 @@ func ParseQuery(params url.Values, kind, generation string, revision *int64) (Qu
 			}
 		}
 	}
-	if kind == "tags" && params.Has("sort") {
+	if kind == "tags" && params.Has("sort") && params.Get("sort") != "posts_desc" {
 		return result, invalid("INVALID_PARAMETER")
 	}
 	if utf8.RuneCountInString(q) > 2048 || (tag != nil && (*tag == "" || len(utf16.Encode([]rune(*tag))) > 512)) {
@@ -156,7 +156,7 @@ func ParseQuery(params url.Values, kind, generation string, revision *int64) (Qu
 	if kind == "authors" {
 		sorts = contract.AuthorSorts
 	}
-	if !slices.Contains(sorts, sort) {
+	if kind != "tags" && !slices.Contains(sorts, sort) {
 		return result, invalid("INVALID_SORT")
 	}
 	media := params.Get("mediaType")
@@ -294,7 +294,7 @@ func decodeCursor(value, key, kind, sort string, revision *int64) (map[string]st
 		return nil, err
 	}
 	result := map[string]string{field: strconv.FormatInt(parsed, 10)}
-	if kind == "tags" {
+	if kind == "tags" && sort != "posts_desc" {
 		return result, nil
 	}
 	value, ok = position["value"].(string)

@@ -164,6 +164,31 @@ try {
   checks.push("late work details cannot reopen a viewer over another platform");
 
   await tap(button("标签"));
+  const allTags = page.getByRole("radio", { name: "所有标签", exact: true });
+  const beforeTags = await historyIndex();
+  const directory = page.waitForResponse((response) => {
+    const target = new URL(response.url());
+    return (
+      target.pathname === "/api/v1/tags" &&
+      target.searchParams.get("sort") === "posts_desc" &&
+      target.searchParams.get("platforms") === "pixiv"
+    );
+  });
+  await tap(allTags);
+  const ranked = (await (await directory).json()).data;
+  assert(ranked.total >= ranked.items.length && ranked.total > 0);
+  assert(
+    ranked.items.every(
+      (tag, i) => !i || tag.workCount <= ranked.items[i - 1].workCount,
+    ),
+  );
+  await wait(
+    () => button("包含 " + ranked.items[0].label).count(),
+    "first platform tag",
+  );
+  await tap(page.getByRole("radio", { name: "本页标签", exact: true }));
+  assert.equal(await historyIndex(), beforeTags);
+  checks.push("browsing ranked platform tags preserves work history");
   await tap(button("包含 a,b"));
   await wait(() => query().has("includeTags"), "included tag with comma");
   await wait(() => button("移除包含 a,b").count(), "selected tag applied");

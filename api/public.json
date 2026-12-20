@@ -775,6 +775,11 @@
           "name": "truncated",
           "go": "Truncated",
           "type": "bool"
+        },
+        {
+          "name": "revision",
+          "go": "Revision",
+          "type": "nullableLong"
         }
       ],
       "generic": "T"

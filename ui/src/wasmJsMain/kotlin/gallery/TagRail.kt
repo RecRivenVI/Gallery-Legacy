@@ -21,10 +21,17 @@ internal fun TagRail(state: GalleryState) {
     }
 }
 
+private enum class TagTab(val title: String) {
+    Page("本页标签"),
+    All("所有标签"),
+    Search("查找标签"),
+}
+
 @Composable
 internal fun ColumnScope.TagTools(state: GalleryState, docked: Boolean) {
     val p = LocalPalette.current
-    var catalog by remember(state.route.path) { mutableStateOf(false) }
+    var tab by remember(state.route.path) { mutableStateOf(TagTab.Page) }
+    val catalog = tab == TagTab.Search
     val targets = state.filters.selectedPlatforms
     LaunchedEffect(catalog, targets, state.route.personalView) {
         if (catalog) state.loadTags()
@@ -37,7 +44,15 @@ internal fun ColumnScope.TagTools(state: GalleryState, docked: Boolean) {
                 saveStored("gallery_tag_rail", "0")
             }
         }
-    Segment(listOf("本页标签", "查找标签"), if (catalog) 1 else 0) { catalog = it == 1 }
+    Segment(TagTab.entries.map { it.title }, tab.ordinal) { tab = TagTab.entries[it] }
+    val listModifier =
+        Modifier.fillMaxWidth()
+            .then(if (docked) Modifier.weight(1f) else Modifier.heightIn(max = 332.dp))
+    if (tab == TagTab.All) {
+        val scope = if (state.route.personalView) emptyList() else targets
+        key(scope) { AllTags(state, scope, listModifier) }
+        return
+    }
     if (catalog)
         Field(
             state.tagQuery,
@@ -53,13 +68,7 @@ internal fun ColumnScope.TagTools(state: GalleryState, docked: Boolean) {
         color = p.faint,
         size = 12,
     )
-    Row(
-        verticalAlignment = Alignment.CenterVertically,
-        horizontalArrangement = Arrangement.spacedBy(12.dp),
-    ) {
-        Label("＋ 包含", color = p.info, size = 12, bold = true)
-        Label("− 排除", color = p.error, size = 12, bold = true)
-    }
+    TagLegend()
     val tags =
         when {
             catalog -> state.tags
@@ -69,10 +78,26 @@ internal fun ColumnScope.TagTools(state: GalleryState, docked: Boolean) {
     TagResults(
         state,
         tags,
-        Modifier.fillMaxWidth()
-            .then(if (docked) Modifier.weight(1f) else Modifier.heightIn(max = 332.dp)),
+        listModifier,
         catalog,
     )
+}
+
+@Composable
+internal fun TagLegend(ranked: Boolean = false) {
+    val p = LocalPalette.current
+    Row(
+        Modifier.fillMaxWidth(),
+        verticalAlignment = Alignment.CenterVertically,
+        horizontalArrangement = Arrangement.spacedBy(12.dp),
+    ) {
+        Label("＋ 包含", color = p.info, size = 12, bold = true)
+        Label("− 排除", color = p.error, size = 12, bold = true)
+        if (ranked) {
+            Spacer(Modifier.weight(1f))
+            Label("作品数 ↓", color = p.faint, size = 12)
+        }
+    }
 }
 
 @Composable
@@ -103,51 +128,7 @@ internal fun TagResults(
     }
     LazyColumn(modifier, state = list, verticalArrangement = Arrangement.spacedBy(2.dp)) {
         items(rows, key = { it.label }) { tag ->
-            val choice = choices.choiceFor(tag.label)
-            Row(
-                Modifier.fillMaxWidth().heightIn(min = 34.dp),
-                verticalAlignment = Alignment.CenterVertically,
-            ) {
-                TagSign(tag.label, true, choice == TagChoice.Include) {
-                    state.filters.chooseTag(
-                        tag.label,
-                        if (choice == TagChoice.Include) TagChoice.None else TagChoice.Include,
-                    )
-                }
-                TagSign(tag.label, false, choice == TagChoice.Exclude) {
-                    state.filters.chooseTag(
-                        tag.label,
-                        if (choice == TagChoice.Exclude) TagChoice.None else TagChoice.Exclude,
-                    )
-                }
-                val ink =
-                    when (choice) {
-                        TagChoice.Include -> p.info
-                        TagChoice.Exclude -> p.error
-                        else -> p.fg2
-                    }
-                Label(
-                    tag.label,
-                    Modifier.weight(1f)
-                        .keyboardFocus()
-                        .clickable(role = Role.Button) {
-                            state.filters.chooseTag(
-                                tag.label,
-                                if (choice == TagChoice.Include) TagChoice.None
-                                else TagChoice.Include,
-                            )
-                        }
-                        .padding(horizontal = 6.dp, vertical = 7.dp),
-                    color = ink,
-                    bold = choice != TagChoice.None,
-                    maxLines = 2,
-                )
-                Label(
-                    if (!catalogue && state.loading) "…" else grouped(tag.workCount),
-                    color = p.faint,
-                    size = 12,
-                )
-            }
+            TagRow(state, tag, choices.choiceFor(tag.label), !catalogue && state.loading)
         }
         if (catalogue && state.tagError.isNotEmpty())
             item {
@@ -166,6 +147,59 @@ internal fun TagResults(
                     state.loadTags(true)
                 }
             }
+    }
+}
+
+@Composable
+internal fun TagRow(
+    state: GalleryState,
+    tag: TagWire,
+    choice: TagChoice,
+    waiting: Boolean = false,
+) {
+    val p = LocalPalette.current
+    Row(
+        Modifier.fillMaxWidth().heightIn(min = 34.dp),
+        verticalAlignment = Alignment.CenterVertically,
+    ) {
+        TagSign(tag.label, true, choice == TagChoice.Include) {
+            state.filters.chooseTag(
+                tag.label,
+                if (choice == TagChoice.Include) TagChoice.None else TagChoice.Include,
+            )
+        }
+        TagSign(tag.label, false, choice == TagChoice.Exclude) {
+            state.filters.chooseTag(
+                tag.label,
+                if (choice == TagChoice.Exclude) TagChoice.None else TagChoice.Exclude,
+            )
+        }
+        val ink =
+            when (choice) {
+                TagChoice.Include -> p.info
+                TagChoice.Exclude -> p.error
+                else -> p.fg2
+            }
+        Label(
+            tag.label,
+            Modifier.weight(1f)
+                .keyboardFocus()
+                .clickable(role = Role.Button) {
+                    state.filters.chooseTag(
+                        tag.label,
+                        if (choice == TagChoice.Include) TagChoice.None else TagChoice.Include,
+                    )
+                }
+                .padding(horizontal = 6.dp, vertical = 7.dp),
+            color = ink,
+            bold = choice != TagChoice.None,
+            maxLines = 2,
+        )
+        Label(
+            if (waiting) "…" else grouped(tag.workCount),
+            color = p.faint,
+            size = 12,
+        )
     }
 }
 

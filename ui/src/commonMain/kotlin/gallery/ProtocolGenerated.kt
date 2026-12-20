@@ -238,6 +238,7 @@ data class PageWire<T>(
     val cursor: String? = null,
     val complete: Boolean? = null,
     val truncated: Boolean = false,
+    val revision: Long? = null,
 )
 
 @Serializable data class ResolvedWire<T>(val item: T? = null)

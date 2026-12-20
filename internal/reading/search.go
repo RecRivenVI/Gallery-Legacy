@@ -220,6 +220,9 @@ func (v *View) authorPage(q protocol.Query, offset int64) (searchResult, error) 
 }
 
 func (v *View) tagPage(q protocol.Query, offset int64) (searchResult, error) {
+	if q.Sort == "posts_desc" {
+		return v.rankedTags(q, offset)
+	}
 	var result searchResult
 	conditions := []string{}
 	args := []any{}

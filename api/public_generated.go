@@ -196,6 +196,7 @@ type Page[T any] struct {
 	Cursor     *string `json:"cursor"`
 	Complete   *bool   `json:"complete"`
 	Truncated  bool    `json:"truncated"`
+	Revision   *int64  `json:"revision"`
 }
 
 type Resolved[T any] struct {

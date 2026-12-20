@@ -29,7 +29,8 @@ JSON 返回 protocolVersion、generationId，工作库增加 revision；成功�
 
 ## 列表与游标
 
-- 接受 platform、author、tag、q、sort、mediaType、hideEmpty、pageSize、page、cursor、g、rev，以及下述扩展筛选，每个参数只能出现一次。非作品列表拒绝 author／tag／mediaType／hideEmpty；tags 拒绝 sort。
+- 接受 platform、author、tag、q、sort、mediaType、hideEmpty、pageSize、page、cursor、g、rev，以及下述扩展筛选，每个参数只能出现一次。非作品列表拒绝 author／tag／mediaType／hideEmpty。
+- `tags` 省略排序时沿用标签 ID 升序。显式排序只接受 `sort=posts_desc`，在选定平台内按作品数降序、同数按标签 ID 降序排列，排除无作品的标签。此时游标同时记录作品数和标签 ID。实时库按页号继续读取时可带首批返回的 `revision` 作为 `rev`，避免拼接不同版本的标签。
 - 默认 page=1、pageSize=48，范围分别 1～1000000、1～200；十进制数字可有前导零，不接受科学计数法或负号。ID 为 1～9223372036854775807，最多 19 位，不经浮点数转换。
 - q 最多 2048 Unicode 码点；tag 非空且最多 512 UTF-16 代码单元。控制字符拒绝，Tab／LF／CR 仍允许。URLSearchParams 的加号、无效百分号、分号及 UTF-8 替换语义保留。
 - image 指仅图片且不含视频的作品，video 指含视频；标签按统一文本归一化后精确匹配。短搜索完整匹配一／二码点，长搜索使用现有 trigram；不能把关键词作为任意 FTS 表达式执行。

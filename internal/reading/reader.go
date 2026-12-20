@@ -10,6 +10,7 @@ import (
 	"path/filepath"
 	"strconv"
 	"strings"
+	"sync/atomic"
 
 	"github.com/RecRivenVI/Gallery-Legacy/api"
 	"github.com/RecRivenVI/Gallery-Legacy/internal/catalog"
@@ -29,6 +30,7 @@ type Reader struct {
 	Enriched     bool
 	legacySearch bool
 	PersonalFile string
+	tagRanks     atomic.Pointer[tagRanking]
 }
 type View struct {
 	tx           *sql.Tx
@@ -39,6 +41,7 @@ type View struct {
 	legacySearch bool
 	personal     bool
 	accountID    string
+	tagRanks     *atomic.Pointer[tagRanking]
 }
 
 // Open verifies the format of an existing file. The dataset owner additionally
@@ -144,7 +147,7 @@ func (r *Reader) Snapshot(ctx context.Context, fn func(*View) (any, error)) (any
 	}
 	defer tx.Rollback()
 	accountID, _ := ctx.Value(accountKey{}).(string)
-	value, err := fn(&View{tx: tx, ctx: ctx, epoch: r.Epoch, live: r.Live, enriched: r.Enriched, legacySearch: r.legacySearch, personal: r.PersonalFile != "", accountID: accountID})
+	value, err := fn(&View{tx: tx, ctx: ctx, epoch: r.Epoch, live: r.Live, enriched: r.Enriched, legacySearch: r.legacySearch, personal: r.PersonalFile != "", accountID: accountID, tagRanks: &r.tagRanks})
 	if err != nil {
 		return nil, err
 	}
